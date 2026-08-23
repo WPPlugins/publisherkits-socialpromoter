@@ -97,6 +97,32 @@ class PKITS_SP_Admin {
         // (Premium registers a hidden campaign-editor page; nothing here in free.)
         // style enqueued in enqueue_assets() (CSS hide, not remove_submenu_page(),
         // which would break direct-URL capability checks).
+        /**
+         * Submenu pages contributed by satellite features, so this class carries no
+         * knowledge of them. Used by the Support screen.
+         *
+         * Deliberately apply_filters and never do_action: do_action passes the array
+         * by value, so a listener could not add anything to it.
+         *
+         * @since 1.52.0
+         *
+         * @param array $pages List of page definitions, each with page_title,
+         *                     menu_title, capability, menu_slug and callback.
+         */
+        $sp_extra_pages = apply_filters( 'pkits_sp_admin_submenu_pages', array() );
+        foreach ( (array) $sp_extra_pages as $sp_page ) {
+            if ( empty( $sp_page['menu_slug'] ) || empty( $sp_page['callback'] ) ) {
+                continue;
+            }
+            add_submenu_page(
+                'publisherkits-socialpromoter-accounts',
+                ( isset( $sp_page['page_title'] ) ? esc_html( $sp_page['page_title'] ) : '' ),
+                ( isset( $sp_page['menu_title'] ) ? esc_html( $sp_page['menu_title'] ) : '' ),
+                ( isset( $sp_page['capability'] ) ? $sp_page['capability'] : 'manage_options' ),
+                $sp_page['menu_slug'],
+                $sp_page['callback']
+            );
+        }
     }
 
     /**

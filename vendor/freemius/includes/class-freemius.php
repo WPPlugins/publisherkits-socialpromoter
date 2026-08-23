@@ -12817,7 +12817,7 @@
 
             $current_plan_order  = - 1;
             $required_plan_order = PHP_INT_MAX;
-            for ( $i = 0, $len = count( $this->_plans ); $i < $len; $i ++ ) {
+            for ( $i = 0, $len = ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ); $i < $len; $i ++ ) {
                 if ( $plan === $this->_plans[ $i ]->name ) {
                     $required_plan_order = $i;
                 } else if ( $current_plan_name === $this->_plans[ $i ]->name ) {
@@ -12859,7 +12859,7 @@
                 }
             }
 
-            return ( 1 === ( count( $this->_plans ) - ( $has_free_plan ? 1 : 0 ) ) );
+            return ( 1 === ( ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ) - ( $has_free_plan ? 1 : 0 ) ) );
         }
 
         /**
@@ -12895,7 +12895,7 @@
 
             $current_plan_order  = - 1;
             $required_plan_order = - 1;
-            for ( $i = 0, $len = count( $this->_plans ); $i < $len; $i ++ ) {
+            for ( $i = 0, $len = ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ); $i < $len; $i ++ ) {
                 if ( $plan === $this->_plans[ $i ]->name ) {
                     $required_plan_order = $i;
                 } else if ( $trial_plan->name === $this->_plans[ $i ]->name ) {
@@ -16694,7 +16694,7 @@
                 if ( ! is_array( $this->_plans ) || empty( $this->_plans ) ) {
                     $this->_sync_plans();
                 } else {
-                    for ( $i = 0, $len = count( $this->_plans ); $i < $len; $i ++ ) {
+                    for ( $i = 0, $len = ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ); $i < $len; $i ++ ) {
                         if ( $this->_plans[ $i ] instanceof FS_Plugin_Plan ) {
                             $this->_plans[ $i ] = self::decrypt_entity( $this->_plans[ $i ] );
                         } else {
@@ -19869,7 +19869,7 @@
 
             // Copy plans.
             $encrypted_plans = array();
-            for ( $i = 0, $len = count( $this->_plans ); $i < $len; $i ++ ) {
+            for ( $i = 0, $len = ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ); $i < $len; $i ++ ) {
                 $encrypted_plans[] = self::_encrypt_entity( $this->_plans[ $i ] );
             }
 
@@ -24069,7 +24069,7 @@
                 $require_payment = $paid_plan->is_require_subscription;
                 $trial_period    = $paid_plan->trial_period;
 
-                $total_paid_plans = count( $this->_plans ) - ( FS_Plan_Manager::instance()->has_free_plan( $this->_plans ) ? 1 : 0 );
+                $total_paid_plans = ( is_array( $this->_plans ) ? count( $this->_plans ) : 0 ) - ( FS_Plan_Manager::instance()->has_free_plan( $this->_plans ) ? 1 : 0 );
 
                 if ( $total_paid_plans !== $trial_plans_count ) {
                     // Not all paid plans have a trial - generate a string of those that have it.

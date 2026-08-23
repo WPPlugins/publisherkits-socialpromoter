@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.51.13
+ * Version:     1.52.0
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.51.13' );
+    define( 'PKITS_SP_VERSION', '1.52.0' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -121,6 +121,16 @@ require_once PKITS_SP_DIR . 'includes/class-sp-metabox.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-admin.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-image-handler.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-nudge.php';
+/*
+ * Support Copilot (the Help button and its Support screen). Ships in BOTH builds
+ * and is deliberately required HERE, at file scope, above the paid-edition block:
+ * this file is not listed in the main file's paid-edition-only path directive, and
+ * requiring it from inside that block would mean the free build required a file
+ * that had been removed, fataling every free install. register() only requires the
+ * module bundle and schedules the config; the config itself is queued on init.
+ */
+require_once PKITS_SP_DIR . 'includes/class-sp-support-copilot-boot.php';
+PKITS_SP_Support_Copilot_Boot::register();
 require_once PKITS_SP_DIR . 'includes/class-sp-core.php';
 // Boot the bundled PK Core explicitly on activation: activation can fire
 // without a fresh plugins_loaded for the activating plugin, so the
