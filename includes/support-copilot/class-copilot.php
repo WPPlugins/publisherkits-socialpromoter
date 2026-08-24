@@ -18,7 +18,7 @@
  * direct-access guard, which must stay close to the top of the file.
  *
  * @package BlackWhiteDigital\SupportCopilot
- * @version 2.0.2
+ * @version 2.0.3
  */
 
 namespace BlackWhiteDigital\SupportCopilot;
@@ -71,7 +71,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 		/**
 		 * Module version (independent of any host plugin version).
 		 */
-		const MODULE_VERSION = '2.0.2';
+		const MODULE_VERSION = '2.0.3';
 
 		/**
 		 * Max history turns sent per request (hub caps at 20).
@@ -903,7 +903,16 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				return new \WP_Error( 'bwdsc_endpoint_https', $this->strings['settings_error_https'] );
 			}
 
-			$response = wp_remote_post(
+			// wp_safe_remote_post(), not wp_remote_post(): the endpoint is
+			// administrator-configurable, so the destination is user input. The safe
+			// variant runs it through wp_http_validate_url(), which rejects private,
+			// loopback and link-local addresses and non-standard ports, and applies
+			// the same validation to redirects. endpoint_allowed() above only
+			// enforces the https scheme; it says nothing about the host, so on its
+			// own it would not stop a request being aimed at internal
+			// infrastructure. Pointing a host at a genuinely local support hub for
+			// development needs core's own `http_request_host_is_external` filter.
+			$response = wp_safe_remote_post(
 				$url,
 				array(
 					'headers'             => array( 'Content-Type' => 'application/json' ),

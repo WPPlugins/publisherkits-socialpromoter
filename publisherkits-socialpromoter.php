@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.52.0
+ * Version:     1.52.1
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.52.0' );
+    define( 'PKITS_SP_VERSION', '1.52.1' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -228,6 +228,19 @@ function pkits_sp_uninstall_cleanup() {
     );
     foreach ( $pkits_sp_options as $pkits_sp_option ) {
         delete_option( $pkits_sp_option );
+    }
+    /*
+     * The SHARED reporting config belongs to the whole PublisherKits suite and is
+     * deliberately NOT deleted — PageSkin, EngagementSignals, Insight Engine and
+     * Publisher Tools read it. Only this plugin's own slot is removed: since
+     * 1.52.1 the service-account JSON stored there is encrypted with this
+     * plugin's key, so leaving it behind would strand an unreadable credential in
+     * the shared option once this plugin's crypto class is gone.
+     */
+    $pkits_sp_shared = get_option( 'publisherkits_reporting_config', array() );
+    if ( is_array( $pkits_sp_shared ) && isset( $pkits_sp_shared['ga4_service_account_json'] ) ) {
+        unset($pkits_sp_shared['ga4_service_account_json']);
+        update_option( 'publisherkits_reporting_config', $pkits_sp_shared, false );
     }
     // Remove the plugin's post meta.
     $pkits_sp_post_meta = array(

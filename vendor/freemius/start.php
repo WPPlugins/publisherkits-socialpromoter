@@ -19,8 +19,9 @@
 	// calls in includes/class-freemius.php against a non-array (bool) value, which
 	// fataled on PHP 8 during the multisite network-admin opt-in (_store_plans).
 	// Freemius 2.13.4 / master carry the bug unfixed. Version nudged to 2.13.5 so
-	// this fixed copy wins the newest-wins loader over unpatched copies on the same
-	// site. See vendor/freemius/BWD-PATCH-NOTES.md. Revert to stock on an upstream fix.
+	// this fixed copy wins the newest-wins loader over unpatched 2.13.4 copies on
+	// the same site. See vendor/freemius/BWD-PATCH-NOTES.md. Revert to the stock
+	// version string when Freemius ships an official fix.
 	$this_sdk_version = '2.13.5';
 
 	#region SDK Selection Logic --------------------------------------------------------------------

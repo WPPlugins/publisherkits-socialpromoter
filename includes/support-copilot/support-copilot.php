@@ -22,7 +22,7 @@
  * move to 2.x together; no BWD_* alias is provided by design.
  *
  * @package BlackWhiteDigital\SupportCopilot
- * @version 2.0.2
+ * @version 2.0.3
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -37,7 +37,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * wins. A variable, not a constant: constants collide across copies, variables
  * do not.
  */
-$bwdsc_this_version = '2.0.2';
+$bwdsc_this_version = '2.0.3';
 
 // The loader is a tiny, FROZEN registry shared by all vendored copies. The
 // first copy to load defines it; later copies reuse it (class_exists guard
