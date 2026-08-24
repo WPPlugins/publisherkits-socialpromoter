@@ -90,6 +90,16 @@ class PKITS_SP_Site_Profile {
      * Save a lightweight subset back to the shared profile, preserving any
      * richer fields written by Insight Engine (partial merge).
      *
+     * NEVER BLANKS A POPULATED FIELD. This form is the lightweight fallback that
+     * only renders when Insight Engine has not populated the profile, so an empty
+     * value arriving here means "this form did not carry the field", not "the
+     * publisher cleared it". Writing that empty string through destroyed Insight
+     * Engine's primary_goal on hrzone.com - see PK-CORE-SPEC-01, Defect 3. The
+     * caller in PKITS_SP_Admin now sends only the keys the request carried; this
+     * guard is the second line of defence and the one that survives a new caller.
+     *
+     * Clearing a value is done in Insight Engine, which owns the full editor.
+     *
      * @param array $subset Keys among: audience_description, primary_goal, site_description.
      * @return void
      */
@@ -97,10 +107,24 @@ class PKITS_SP_Site_Profile {
         $current = get_option( self::OPTION, array() );
         $current = ( is_array( $current ) ? $current : array() );
         $allowed = array('audience_description', 'primary_goal', 'site_description');
+        $changed = false;
         foreach ( $subset as $key => $value ) {
-            if ( in_array( $key, $allowed, true ) ) {
-                $current[$key] = ( is_string( $value ) ? sanitize_textarea_field( $value ) : $value );
+            if ( !in_array( $key, $allowed, true ) ) {
+                continue;
             }
+            $value = ( is_string( $value ) ? sanitize_textarea_field( $value ) : $value );
+            $incoming_empty = '' === $value || array() === $value || null === $value;
+            $existing = ( isset( $current[$key] ) ? $current[$key] : '' );
+            $existing_set = !('' === $existing || array() === $existing || null === $existing);
+            if ( $incoming_empty && $existing_set ) {
+                continue;
+                // Never blank a populated field from this partial path.
+            }
+            $current[$key] = $value;
+            $changed = true;
+        }
+        if ( !$changed ) {
+            return;
         }
         update_option( self::OPTION, $current, false );
     }

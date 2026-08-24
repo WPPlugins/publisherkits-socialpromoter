@@ -1250,11 +1250,22 @@ class PKITS_SP_Admin {
         // form when Insight Engine has not already populated the shared profile.
         // Partial-merge into the shared publisherkits_site_profile so richer fields
         // written by Insight Engine are preserved.
-        if ( isset( $_POST['sp_primary_goal'] ) || isset( $_POST['sp_audience_description'] ) ) {
-            PKITS_SP_Site_Profile::save_subset( array(
-                'primary_goal'         => sanitize_key( wp_unslash( $_POST['sp_primary_goal'] ?? '' ) ),
-                'audience_description' => sanitize_textarea_field( wp_unslash( $_POST['sp_audience_description'] ?? '' ) ),
-            ) );
+        // Send ONLY the keys this request actually carried. Passing both and
+        // defaulting the missing one to '' blanked whichever field the form did
+        // not render - on hrzone.com that wiped Insight Engine's primary_goal
+        // while content_goals still remembered it, and IE's dashboard then showed
+        // "Set your site goals" on a fully populated profile (PK-CORE-SPEC-01,
+        // Defect 3). save_subset() also refuses to blank a populated value, so
+        // this is guarded on both sides.
+        $sp_profile_subset = array();
+        if ( isset( $_POST['sp_primary_goal'] ) ) {
+            $sp_profile_subset['primary_goal'] = sanitize_key( wp_unslash( $_POST['sp_primary_goal'] ) );
+        }
+        if ( isset( $_POST['sp_audience_description'] ) ) {
+            $sp_profile_subset['audience_description'] = sanitize_textarea_field( wp_unslash( $_POST['sp_audience_description'] ) );
+        }
+        if ( !empty( $sp_profile_subset ) ) {
+            PKITS_SP_Site_Profile::save_subset( $sp_profile_subset );
         }
         // Compose post type selector.
         $raw_compose_types = ( isset( $_POST['compose_post_types'] ) ? wp_unslash( $_POST['compose_post_types'] ) : array() );
