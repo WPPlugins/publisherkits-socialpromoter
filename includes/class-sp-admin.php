@@ -16,6 +16,24 @@ if ( !defined( 'ABSPATH' ) ) {
  */
 class PKITS_SP_Admin {
     /**
+     * Hook suffixes of the admin screens registered by register_menus(),
+     * keyed by menu slug.
+     *
+     * Recorded as each screen is registered, so enqueue_assets() never carries a
+     * second, hand-maintained copy of the page list. That duplicate list is why
+     * the Support screen (1.52.0) and the Pro Channel report both shipped with no
+     * plugin CSS or JS: each was registered but neither was added to the list, and
+     * a screen missing from it fails silently -- the page just renders unstyled.
+     * Screens contributed through the pkits_sp_admin_submenu_pages filter are
+     * recorded here too, so a satellite feature gets the plugin's assets without
+     * this class knowing it exists.
+     *
+     * @since 1.53.0
+     * @var array<string,string> Menu slug => admin page hook suffix.
+     */
+    private $page_hooks = array();
+
+    /**
      * Callback URL for all platforms (just our accounts page URL).
      *
      * @return string
@@ -45,7 +63,7 @@ class PKITS_SP_Admin {
      * @return void
      */
     public function register_menus() {
-        add_menu_page(
+        $this->page_hooks['publisherkits-socialpromoter-accounts'] = add_menu_page(
             esc_html__( 'SocialPromoter', 'publisherkits-socialpromoter' ),
             esc_html__( 'SocialPromoter', 'publisherkits-socialpromoter' ),
             'manage_options',
@@ -54,6 +72,8 @@ class PKITS_SP_Admin {
             'dashicons-megaphone',
             59
         );
+        // Same slug as the parent, so WordPress returns the toplevel_page_ hook
+        // already recorded above; nothing to capture here.
         add_submenu_page(
             'publisherkits-socialpromoter-accounts',
             esc_html__( 'SocialPromoter — Platforms', 'publisherkits-socialpromoter' ),
@@ -62,7 +82,7 @@ class PKITS_SP_Admin {
             'publisherkits-socialpromoter-accounts',
             array($this, 'render_accounts_page')
         );
-        add_submenu_page(
+        $this->page_hooks['publisherkits-socialpromoter-compose'] = add_submenu_page(
             'publisherkits-socialpromoter-accounts',
             esc_html__( 'SocialPromoter — Compose', 'publisherkits-socialpromoter' ),
             esc_html__( 'Compose', 'publisherkits-socialpromoter' ),
@@ -70,7 +90,7 @@ class PKITS_SP_Admin {
             'publisherkits-socialpromoter-compose',
             array($this, 'render_compose_page')
         );
-        add_submenu_page(
+        $this->page_hooks['publisherkits-socialpromoter-queue'] = add_submenu_page(
             'publisherkits-socialpromoter-accounts',
             esc_html__( 'SocialPromoter — Activity', 'publisherkits-socialpromoter' ),
             esc_html__( 'Activity', 'publisherkits-socialpromoter' ),
@@ -78,7 +98,7 @@ class PKITS_SP_Admin {
             'publisherkits-socialpromoter-queue',
             array($this, 'render_queue_page')
         );
-        add_submenu_page(
+        $this->page_hooks['publisherkits-socialpromoter-settings'] = add_submenu_page(
             'publisherkits-socialpromoter-accounts',
             esc_html__( 'SocialPromoter — Settings', 'publisherkits-socialpromoter' ),
             esc_html__( 'Settings', 'publisherkits-socialpromoter' ),
@@ -86,7 +106,7 @@ class PKITS_SP_Admin {
             'publisherkits-socialpromoter-settings',
             array($this, 'render_settings_page')
         );
-        add_submenu_page(
+        $this->page_hooks['publisherkits-socialpromoter-history'] = add_submenu_page(
             'publisherkits-socialpromoter-accounts',
             esc_html__( 'SocialPromoter — Post History', 'publisherkits-socialpromoter' ),
             esc_html__( 'History', 'publisherkits-socialpromoter' ),
@@ -114,7 +134,7 @@ class PKITS_SP_Admin {
             if ( empty( $sp_page['menu_slug'] ) || empty( $sp_page['callback'] ) ) {
                 continue;
             }
-            add_submenu_page(
+            $sp_hook = add_submenu_page(
                 'publisherkits-socialpromoter-accounts',
                 ( isset( $sp_page['page_title'] ) ? esc_html( $sp_page['page_title'] ) : '' ),
                 ( isset( $sp_page['menu_title'] ) ? esc_html( $sp_page['menu_title'] ) : '' ),
@@ -122,6 +142,11 @@ class PKITS_SP_Admin {
                 $sp_page['menu_slug'],
                 $sp_page['callback']
             );
+            // A satellite screen is one of ours and gets our assets. Without this
+            // the Support screen rendered with default WordPress form styling.
+            if ( $sp_hook ) {
+                $this->page_hooks[$sp_page['menu_slug']] = $sp_hook;
+            }
         }
     }
 
@@ -680,14 +705,13 @@ class PKITS_SP_Admin {
      * @return void
      */
     public function enqueue_assets( $hook ) {
-        $sp_pages = array(
-            'toplevel_page_publisherkits-socialpromoter-accounts',
-            'socialpromoter_page_publisherkits-socialpromoter-queue',
-            'socialpromoter_page_publisherkits-socialpromoter-settings',
-            'socialpromoter_page_publisherkits-socialpromoter-compose',
-            'socialpromoter_page_publisherkits-socialpromoter-history'
-        );
-        $is_sp_page = in_array( $hook, $sp_pages, true );
+        // Every screen register_menus() registered, in whichever build and licence
+        // state we are running, including any contributed through the
+        // pkits_sp_admin_submenu_pages filter. admin_menu always fires before
+        // admin_enqueue_scripts, and both hooks carry the same instance, so this is
+        // populated by the time we are asked. Never hand-list hooks here: see the
+        // $page_hooks docblock for what that cost.
+        $is_sp_page = in_array( $hook, $this->page_hooks, true );
         $is_post_edit = in_array( $hook, array('post.php', 'post-new.php'), true );
         if ( !$is_sp_page && !$is_post_edit ) {
             return;
@@ -707,7 +731,13 @@ class PKITS_SP_Admin {
         );
         // Enqueue WordPress media uploader on settings, compose and campaign
         // editor pages (the campaign editor has image pool + house image fields).
-        $media_pages = array('socialpromoter_page_publisherkits-socialpromoter-settings', 'socialpromoter_page_publisherkits-socialpromoter-compose');
+        $media_slugs = array('publisherkits-socialpromoter-settings', 'publisherkits-socialpromoter-compose');
+        $media_pages = array();
+        foreach ( $media_slugs as $sp_media_slug ) {
+            if ( isset( $this->page_hooks[$sp_media_slug] ) ) {
+                $media_pages[] = $this->page_hooks[$sp_media_slug];
+            }
+        }
         if ( in_array( $hook, $media_pages, true ) ) {
             wp_enqueue_media();
         }

@@ -194,6 +194,9 @@ if ( !$has_accounts ) {
 				</div>
 			</div>
 
+			<?php 
+    ?>
+
 			<!-- Step 2: Master copy -->
 			<div class="pkits-sp-card">
 				<div class="pkits-sp-card-header">

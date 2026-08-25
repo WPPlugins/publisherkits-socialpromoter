@@ -286,4 +286,7 @@ if ( empty( $items ) ) {
 }
 ?>
 
+	<?php 
+?>
+
 </div>

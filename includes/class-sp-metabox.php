@@ -144,8 +144,20 @@ class PKITS_SP_Metabox {
                 }
                 if ( $has_pending ) {
                     $queued[] = $g;
-                } else {
-                    $history[] = $g;
+                    continue;
+                }
+                // A send with no pending row is history - but only if it has
+                // something to report. The status line below is built from the
+                // sent, pending and failed rows in a send and ignores every
+                // other state, so a send whose rows are all (say) cancelled
+                // describes to nothing: it printed an empty line, and because
+                // history is shown newest first it also hid the most recent
+                // send that did have something to say.
+                foreach ( $g['rows'] as $r ) {
+                    if ( 'sent' === $r->status || 'failed' === $r->status ) {
+                        $history[] = $g;
+                        break;
+                    }
                 }
             }
             usort( $queued, function ( $a, $b ) {

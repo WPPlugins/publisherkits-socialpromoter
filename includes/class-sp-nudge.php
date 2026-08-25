@@ -141,7 +141,7 @@ class PKITS_SP_Nudge {
 			return;
 		}
 
-		if ( ! $this->nudge_enabled() ) {
+		if ( ! $this->nudge_enabled() || ! $this->role_allowed() ) {
 			return;
 		}
 
@@ -249,7 +249,7 @@ class PKITS_SP_Nudge {
 	 * @return void
 	 */
 	public function render_nudge_banner() {
-		if ( ! $this->nudge_enabled() || ! $this->nudge_banner_enabled() ) {
+		if ( ! $this->nudge_enabled() || ! $this->nudge_banner_enabled() || ! $this->role_allowed() ) {
 			return;
 		}
 
@@ -322,7 +322,7 @@ class PKITS_SP_Nudge {
 			return;
 		}
 
-		if ( ! $this->nudge_enabled() ) {
+		if ( ! $this->nudge_enabled() || ! $this->role_allowed() ) {
 			return;
 		}
 		?>
@@ -553,6 +553,37 @@ class PKITS_SP_Nudge {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Check whether the current user holds one of the roles the publisher chose
+	 * to nudge.
+	 *
+	 * Defaults to administrator and editor, matching the default the Settings
+	 * screen shows, so a site that has never touched the control is unaffected.
+	 * An empty list cannot arrive from the form - the save handler turns "none
+	 * ticked" back into the default - so it is treated as unconfigured here too;
+	 * silencing the nudge for everyone is what the master switch is for.
+	 *
+	 * @return bool
+	 */
+	private function role_allowed() {
+		$settings = get_option( 'pkits_sp_settings', array() );
+		$settings = is_array( $settings ) ? $settings : array();
+
+		$roles = isset( $settings['nudge_roles'] ) && is_array( $settings['nudge_roles'] )
+			? $settings['nudge_roles']
+			: array();
+		if ( empty( $roles ) ) {
+			$roles = array( 'administrator', 'editor' );
+		}
+
+		$user = wp_get_current_user();
+		if ( ! $user || ! $user->exists() ) {
+			return false;
+		}
+
+		return ! empty( array_intersect( $roles, (array) $user->roles ) );
 	}
 
 	/**
