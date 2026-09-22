@@ -45,7 +45,11 @@ if ( ! class_exists( 'PKCORE_Admin' ) ) {
 		public static function init() {
 			add_action( 'admin_menu', array( __CLASS__, 'register_menu' ), 9 );
 			add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
-			add_action( 'admin_post_pkcore_save_profile', array( __CLASS__, 'handle_save_profile' ) );
+			// The Site Profile screen and the first-run wizard are both rendered
+			// and saved by the v2 module (PKCORE_Profile_Page / PKCORE_Setup).
+			// This class keeps ownership of the MENU and of Topics only.
+			add_action( 'admin_post_pkcore_save_profile', array( 'PKCORE_Profile_Page', 'handle_save' ) );
+			add_action( 'admin_post_pkcore_save_setup', array( 'PKCORE_Setup', 'handle' ) );
 			add_action( 'admin_post_pkcore_topic_action', array( __CLASS__, 'handle_topic_action' ) );
 		}
 
@@ -64,7 +68,7 @@ if ( ! class_exists( 'PKCORE_Admin' ) ) {
 				return;
 			}
 
-			$top_cb = $profile_on ? array( __CLASS__, 'render_profile_page' ) : array( __CLASS__, 'render_topics_page' );
+			$top_cb = $profile_on ? array( 'PKCORE_Profile_Page', 'render' ) : array( __CLASS__, 'render_topics_page' );
 
 			if ( empty( $admin_page_hooks[ self::MENU_SLUG ] ) ) {
 				add_menu_page(
@@ -85,7 +89,21 @@ if ( ! class_exists( 'PKCORE_Admin' ) ) {
 					__( 'Site Profile', 'publisherkits-socialpromoter' ),
 					'manage_options',
 					self::PROFILE_SLUG,
-					array( __CLASS__, 'render_profile_page' )
+					array( 'PKCORE_Profile_Page', 'render' )
+				);
+			}
+			if ( $profile_on ) {
+				// The wizard is a HIDDEN page (null parent): reachable by URL and
+				// by the first-run redirect, but never a permanent menu item. A
+				// setup screen that lives in the menu forever is clutter the day
+				// after setup.
+				add_submenu_page(
+					null,
+					__( 'Set up your Site Profile', 'publisherkits-socialpromoter' ),
+					__( 'Set up your Site Profile', 'publisherkits-socialpromoter' ),
+					'manage_options',
+					PKCORE_Setup::SLUG,
+					array( 'PKCORE_Setup', 'render' )
 				);
 			}
 			if ( $classify_on ) {

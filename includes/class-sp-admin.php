@@ -1266,16 +1266,17 @@ class PKITS_SP_Admin {
         $settings['delete_data_on_uninstall'] = ( isset( $_POST['delete_data_on_uninstall'] ) ? 1 : 0 );
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
         // Publication context (brand voice) - since the PK Core adoption this
-        // is the shared Site Profile's context; the plugin setting and the
-        // ownerless legacy option are kept in step for anything still reading
-        // them directly (one value, several edit surfaces - here, the
-        // Classifier's Configuration screen, and PublisherKits → Site Profile).
+        // is the shared Site Profile's context. Writing it to core is the whole
+        // job: PKCORE_Mirror hooks pkcore_profile_updated and projects the value
+        // onto the ownerless publisherkits_site_context option for anything still
+        // reading that directly, so this handler must NOT write it a second time
+        // (one value, several edit surfaces - here, the Classifier's
+        // Configuration screen, and PublisherKits → Site Profile).
         $site_context = sanitize_textarea_field( wp_unslash( $_POST['site_context'] ?? '' ) );
         $settings['site_context'] = $site_context;
         if ( class_exists( 'PKCORE_Profile' ) ) {
             PKCORE_Profile::set( 'context', $site_context );
         }
-        update_option( 'publisherkits_site_context', $site_context, false );
         // Lightweight site profile (primary goal + audience) - only present in the
         // form when Insight Engine has not already populated the shared profile.
         // Partial-merge into the shared publisherkits_site_profile so richer fields

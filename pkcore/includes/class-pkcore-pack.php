@@ -689,8 +689,8 @@ if ( ! class_exists( 'PKCORE_Pack' ) ) {
 		 * The registered starter packs, validated and keyed by slug.
 		 *
 		 * Starter shape (what providers put on the 'pkcore_starters' filter):
-		 *   slug          string   unique, e.g. 'hr-ld'
-		 *   label         string   e.g. 'Human Resources'
+		 *   slug          string   unique, e.g. 'commercial-property'
+		 *   label         string   e.g. 'Commercial Property'
 		 *   description   string   optional one-liner (e.g. the vertical)
 		 *   topics        array[]  each: { slug?: string (canonical; derived
 		 *                          from label when absent), label: string,
