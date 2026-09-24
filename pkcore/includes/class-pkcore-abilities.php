@@ -1173,7 +1173,33 @@ if ( ! class_exists( 'PKCORE_Abilities' ) ) {
 			$data_schema = is_array( $data_schema ) ? $data_schema : array();
 
 			if ( empty( $data_schema ) ) {
+				/*
+				 * The type list is NOT decoration. Without it this default produced a
+				 * `data` sub-schema carrying a description and no `type` at all, and the
+				 * append below could not repair it - it runs only when a type already
+				 * exists, so an untyped default fell straight through. WordPress then
+				 * validated the return against it in rest_validate_value_from_schema(),
+				 * read $args['type'] unset, and emitted three PHP warnings plus a
+				 * _doing_it_wrong on EVERY SUCCESSFUL EXECUTION under WP_DEBUG.
+				 *
+				 * It survived every gate because it fires only on the success path: an
+				 * ability returning `unavailable` early, or rejected on input validation,
+				 * never reaches output validation. The failure path was clean and the
+				 * working path was noisy.
+				 *
+				 * Measured 29 Aug 2026 on a booted site: 10 of 19 registered
+				 * publisherkits/ abilities affected - every one registered without a
+				 * `data_schema`, which is Insight Engine's five and Publisher Tools' four.
+				 * Found by the Insight Engine session while running its own release gate.
+				 *
+				 * This is deliberately permissive rather than strict. Making `data_schema`
+				 * mandatory and failing at registration would be the stricter estate
+				 * answer, and it would break nine live abilities to fix log noise. The
+				 * right second step is for those plugins to declare real schemas at their
+				 * next versions; this stops the warnings without forcing that.
+				 */
 				$data_schema = array(
+					'type'        => array( 'object', 'array', 'string', 'number', 'boolean', 'null' ),
 					'description' => __( 'The answer. Null when the status is "unavailable".', 'publisherkits-socialpromoter' ),
 				);
 			}

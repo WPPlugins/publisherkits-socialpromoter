@@ -18,7 +18,7 @@
  * direct-access guard, which must stay close to the top of the file.
  *
  * @package BlackWhiteDigital\SupportCopilot
- * @version 2.1.0
+ * @version 2.1.4
  */
 
 namespace BlackWhiteDigital\SupportCopilot;
@@ -71,7 +71,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 		/**
 		 * Module version (independent of any host plugin version).
 		 */
-		const MODULE_VERSION = '2.1.1';
+		const MODULE_VERSION = '2.1.4';
 
 		/**
 		 * Max history turns sent per request (hub caps at 20).
@@ -202,7 +202,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				'launcher_title'                   => 'Open the support assistant (answers usage and setup questions on this screen, no page change)',
 				'panel_subtitle'                   => 'Instant answers about this plugin',
 				'consent_heading'                  => 'Before you start',
-				'consent_body'                     => 'To answer your questions, this assistant sends your message, the chat history and a small read-only diagnostic snapshot — the plugin version, the versions of installed companion plugins, the admin screen you are on, and a short whitelist of non-sensitive settings — to the plugin author\'s support service at %host%. No API keys, passwords, contact records or site content are ever sent, and the assistant cannot change anything on your site. Chats are not stored on the support server; only if you later choose "Send to support" does the transcript become a support ticket.',
+				'consent_body'                     => 'To answer your questions, this assistant sends your message, the chat history and a small read-only diagnostic snapshot — the plugin version, the versions of installed companion plugins, the admin screen you are on, and a short whitelist of non-sensitive settings — to the plugin author\'s support service at %host%. No API keys, passwords, contact records or site content are ever sent, and the assistant cannot change anything on your site. Chats are not stored on the support server; only if you later choose "Send to support" is the conversation retained, with the email address you give and your WordPress first and last name, so that it can become a support ticket.',
 				'consent_accept'                   => 'Agree and start chatting',
 				'consent_accept_hint'              => 'Records your agreement for this whole site and enables the assistant for everyone who can use it. Only a user with settings access can accept. You can withdraw consent on the settings page.',
 				'greeting'                         => 'Hi! Ask me anything about setting up or using this plugin. I answer from documentation matched to your installed version.',
@@ -215,7 +215,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				'escalate_offer'                   => 'Not solved? You can send this conversation to the support team.',
 				'escalate_button'                  => 'Send to support',
 				'escalate_confirm_label'           => 'Your email for ticket replies',
-				'escalate_confirm_hint'            => 'The full chat transcript and the diagnostic snapshot are attached to the ticket so support can see what was already tried.',
+				'escalate_confirm_hint'            => 'The full chat transcript, the diagnostic snapshot and your WordPress first and last name are attached to the ticket so support can see what was already tried.',
 				'escalate_send'                    => 'Create ticket',
 				'escalate_cancel'                  => 'Cancel',
 				'escalated_prefix'                 => 'Ticket created:',
@@ -855,31 +855,32 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 		}
 
 		/**
-		 * Reads + sanitizes the JSON history param from the AJAX request.
+		 * Reads the recent conversation from the AJAX request.
+		 *
+		 * The widget posts it as form fields - history[0][role],
+		 * history[0][content], and so on - and each field is sanitised as it is
+		 * read: the role as a key and then whitelisted, the content as plain
+		 * text, capped at 4,000 characters. Nothing is decoded from the request,
+		 * and a history posted in any other shape counts as none.
 		 *
 		 * @return array[] [ [role, content], ... ] capped at MAX_HISTORY turns.
 		 */
 		private function read_history() {
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.NonceVerification.Missing -- nonce verified in guard_ajax(); JSON decoded and each turn sanitized below.
-			$raw   = json_decode( (string) wp_unslash( $_POST['history'] ?? '[]' ), true );
+			// phpcs:disable WordPress.Security.NonceVerification.Missing -- nonce verified in guard_ajax().
+			$count = isset( $_POST['history'] ) && is_array( $_POST['history'] ) ? count( $_POST['history'] ) : 0;
 			$turns = array();
-			if ( ! is_array( $raw ) ) {
-				return $turns;
-			}
-			foreach ( array_slice( $raw, - self::MAX_HISTORY ) as $turn ) {
-				if ( ! is_array( $turn ) ) {
-					continue;
-				}
-				$role    = ( 'assistant' === ( $turn['role'] ?? '' ) ) ? 'assistant' : 'user';
-				$content = sanitize_textarea_field( (string) ( $turn['content'] ?? '' ) );
+			for ( $i = max( 0, $count - self::MAX_HISTORY ); $i < $count; $i++ ) {
+				$role    = isset( $_POST['history'][ $i ]['role'] ) && is_string( $_POST['history'][ $i ]['role'] ) ? sanitize_key( wp_unslash( $_POST['history'][ $i ]['role'] ) ) : '';
+				$content = isset( $_POST['history'][ $i ]['content'] ) && is_string( $_POST['history'][ $i ]['content'] ) ? sanitize_textarea_field( wp_unslash( $_POST['history'][ $i ]['content'] ) ) : '';
 				if ( '' === trim( $content ) ) {
 					continue;
 				}
 				$turns[] = array(
-					'role'    => $role,
+					'role'    => 'assistant' === $role ? 'assistant' : 'user',
 					'content' => mb_substr( $content, 0, 4000 ),
 				);
 			}
+			// phpcs:enable WordPress.Security.NonceVerification.Missing
 			return $turns;
 		}
 

@@ -43,6 +43,13 @@
 		var pending      = false;
 		var screenId     = ( document.body.className.match( /(?:^|\s)(toplevel_page_[^\s]+|[^\s]+_page_[^\s]+)/ ) || [ '', '' ] )[ 1 ] || '';
 
+		// True once the support service has reported this site as free tier.
+		// The service opens no ticket for a free-tier site (free-plugin support
+		// belongs on the WordPress.org forum, which its answer names), so from
+		// then on no ticket control is offered and the ticket form cannot open:
+		// nothing ticket-only (email, name, transcript) leaves the site. 2.1.2.
+		var freeTier = false;
+
 		// ------------------------------------------------------------------
 		// Helpers
 		// ------------------------------------------------------------------
@@ -57,6 +64,17 @@
 			} );
 			return fetch( cfg.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: body } )
 				.then( function ( r ) { return r.json(); } );
+		}
+
+		// The recent conversation as form fields (history[0][role],
+		// history[0][content], ...), so the server sanitises each one as it
+		// reads it.
+		function withHistory( fields ) {
+			history.slice( -cfg.maxHistory ).forEach( function ( turn, i ) {
+				fields[ 'history[' + i + '][role]' ]    = turn.role;
+				fields[ 'history[' + i + '][content]' ] = turn.content;
+			} );
+			return fields;
 		}
 
 		function addMessage( role, text ) {
@@ -122,6 +140,10 @@
 		// ------------------------------------------------------------------
 
 		function showEscalationForm() {
+			if ( freeTier ) {
+				clearFollowup();
+				return;
+			}
 			followup.innerHTML = '';
 			followup.hidden = false;
 
@@ -156,15 +178,22 @@
 				}
 				setPending( true );
 				send.disabled = true;
-				post( cfg.actionEscalate, {
+				post( cfg.actionEscalate, withHistory( {
 					email: email.value,
-					category: lastCategory,
-					history: JSON.stringify( history.slice( -cfg.maxHistory ) )
-				} ).then( function ( res ) {
+					category: lastCategory
+				} ) ).then( function ( res ) {
 					setPending( false );
-					if ( res && res.success ) {
+					var ticketId = ( res && res.success && res.data ) ? ( parseInt( res.data.ticket_id, 10 ) || 0 ) : 0;
+					if ( ticketId > 0 ) {
 						clearFollowup();
-						addMessage( 'system', ( S.escalated_prefix || 'Ticket created:' ) + ' #' + res.data.ticket_id + '. ' + ( res.data.message || '' ) );
+						addMessage( 'system', ( S.escalated_prefix || 'Ticket created:' ) + ' #' + ticketId + '. ' + ( res.data.message || '' ) );
+					} else if ( res && res.success ) {
+						// Answered, but without a ticket id: the service refused
+						// (a free-tier site). Show its message - never "Ticket
+						// created: #0" - and offer no further tickets on this page.
+						freeTier = true;
+						clearFollowup();
+						addMessage( 'system', ( res.data && res.data.message ) || S.error_generic || 'Error.' );
 					} else {
 						send.disabled = false;
 						addMessage( 'system', ( res && res.data && res.data.message ) || S.error_generic || 'Error.' );
@@ -188,9 +217,13 @@
 		 * After each assistant reply: escalation button (escalatable
 		 * categories) or the soft-gate line with a low-key "escalate anyway"
 		 * link (widget-only categories — allowed per spec, hub tags
-		 * howto-deflected).
+		 * howto-deflected). A free-tier site gets neither (see freeTier).
 		 */
 		function showFollowup( escalationOffered ) {
+			if ( freeTier ) {
+				clearFollowup();
+				return;
+			}
 			followup.innerHTML = '';
 			followup.hidden = false;
 
@@ -243,10 +276,9 @@
 			thinking.classList.add( 'bwdsc-msg--thinking' );
 			setPending( true );
 
-			post( cfg.actionChat, {
-				message: text,
-				history: JSON.stringify( history.slice( -cfg.maxHistory ) )
-			} ).then( function ( res ) {
+			post( cfg.actionChat, withHistory( {
+				message: text
+			} ) ).then( function ( res ) {
 				setPending( false );
 				thinking.remove();
 				if ( res && res.success ) {
@@ -256,6 +288,13 @@
 						addLocalBadge( msgEl );
 					}
 					updateAllowance( d );
+					// The hub reports the tier with every answer; an answer from
+					// the site's own AI carries none and leaves it as it was.
+					if ( 'free' === d.tier ) {
+						freeTier = true;
+					} else if ( d.tier ) {
+						freeTier = false;
+					}
 					history.push( { role: 'user', content: text } );
 					history.push( { role: 'assistant', content: d.reply } );
 					lastCategory = d.category_guess || 'other';

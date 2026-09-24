@@ -339,4 +339,71 @@ class PKITS_SP_Queue {
         return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}pkits_sp_queue WHERE post_id = %d AND status = 'pending'", absint( $post_id ) ) );
     }
 
+    /**
+     * The outcome of the most recent send attempt for each account.
+     *
+     * Used by the Platforms screen so the status badge can tell the truth. That
+     * badge used to read "Connected" whenever an account row existed, which is
+     * a statement about the options table and not about whether posting works -
+     * so a revoked token or a deleted developer app still showed Connected
+     * while every scheduled post failed. On one live site X was rejected for
+     * seven weeks and 146 consecutive sends while the screen said Connected.
+     *
+     * Deliberately cheap: one grouped query for the whole page, no per-account
+     * round trip, and no network call. It reports what the platform said last
+     * time we tried, which is the only evidence available without posting.
+     *
+     * @return array[] Keyed "<platform>|<account_id>": status, error_message, at.
+     */
+    public static function last_attempt_by_account() {
+        global $wpdb;
+        $table = $wpdb->prefix . 'pkits_sp_queue';
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $rows = $wpdb->get_results( "SELECT q.platform, q.account_id, q.status, q.error_message, q.sent_at, q.scheduled_at\n\t\t\t   FROM {$table} q\n\t\t\t   JOIN (\n\t\t\t         SELECT platform, account_id, MAX(id) AS max_id\n\t\t\t           FROM {$table}\n\t\t\t          WHERE status IN ( 'sent', 'failed' )\n\t\t\t          GROUP BY platform, account_id\n\t\t\t        ) latest\n\t\t\t     ON latest.max_id = q.id", ARRAY_A );
+        // phpcs:enable
+        $out = array();
+        foreach ( (array) $rows as $row ) {
+            $out[$row['platform'] . '|' . $row['account_id']] = array(
+                'status'        => (string) $row['status'],
+                'error_message' => (string) $row['error_message'],
+                'at'            => ( $row['sent_at'] ? $row['sent_at'] : $row['scheduled_at'] ),
+            );
+        }
+        return $out;
+    }
+
+    /**
+     * Whether every account on a platform failed its most recent send.
+     *
+     * Returns false when the platform has no send history at all - never used
+     * is not the same as broken, and must not be reported as such.
+     *
+     * @param string $platform Platform slug.
+     * @param array  $accounts Accounts for that platform.
+     * @return bool
+     */
+    public static function platform_send_failing( $platform, array $accounts ) {
+        if ( empty( $accounts ) ) {
+            return false;
+        }
+        $latest = self::last_attempt_by_account();
+        $tried = 0;
+        $failing = 0;
+        foreach ( $accounts as $account ) {
+            $id = ( isset( $account['account_id'] ) ? $account['account_id'] : '' );
+            if ( '' === $id ) {
+                continue;
+            }
+            $key = $platform . '|' . $id;
+            if ( !isset( $latest[$key] ) ) {
+                continue;
+            }
+            $tried++;
+            if ( 'failed' === $latest[$key]['status'] ) {
+                $failing++;
+            }
+        }
+        return $tried > 0 && $failing === $tried;
+    }
+
 }

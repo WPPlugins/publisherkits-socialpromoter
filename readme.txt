@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.54.0
+Stable tag: 1.55.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,14 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.55.0 =
+* New (Pro): SocialPromoter now tells you when a connection stops working. Until now a revoked token or a deleted developer app produced nothing but failed sends: on one site LinkedIn had been failing for a fortnight and X for seven weeks, 146 consecutive posts, with no warning anywhere. Repeated failures on the same account now raise a notice in the admin and send one email per incident, and an account that fails with an expired or revoked token is reported immediately rather than after several attempts. One message per incident, not one per failed post.
+* Fix: The Platforms page no longer says "Connected" for an account that cannot post. The badge was based only on whether an account had ever been added, which stays true forever once you have connected once — so a broken connection read as healthy. It now reflects the last send attempt and shows "Not working" when every account on a platform is failing. If a platform you believed was connected now reads "Not working", it was already broken; the page was not telling you.
+* Fix: The Callback URL box now says what that URL is. It is one URL for the whole site, shared by every platform, and it was easy to read it as belonging to whichever platform you were looking at — or to hunt for a missing one on each card. It now says so, and splits the instruction: X and Facebook need it pasted into your own developer app before connecting, while LinkedIn and Bluesky do not use it at all.
+* New: The Platforms page now links the setup guides for each platform, and points out the Help button in the bottom-right corner, which opens the support assistant. The page's guidance panel has been rewritten around the things that actually stop a connection working — Facebook's App domains field, X's read-only default permission, and browsers autofilling an email address into the App ID box.
+* New (Pro): The Health screen now shows a card for platform connections, with the state of each connected account.
+* Update: Support Copilot 2.1.4. Its privacy notice now states exactly what the support ticket form sends, rather than describing it in general terms.
 
 = 1.54.0 =
 * Security: The Support Copilot now checks who is asking as well as where the request came from. Its admin requests were guarded by a single check that proves a request originated from a page the plugin rendered — which is not the same as proving the person sending it is allowed to make it. Those are now two separate checks, and both must pass. Nothing changes in normal use and no action is needed.

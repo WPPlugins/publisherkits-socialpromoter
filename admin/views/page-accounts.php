@@ -55,9 +55,14 @@ esc_html_e( 'Connect and manage your social accounts.', 'publisherkits-socialpro
 				<div class="pkits-sp-card-title">
 					<span style="font-size:16px;">&#128279;</span>
 					<?php 
-esc_html_e( 'Callback URL', 'publisherkits-socialpromoter' );
+esc_html_e( 'Callback URL &mdash; one for every platform', 'publisherkits-socialpromoter' );
 ?>
 				</div>
+				<p style="font-size:12px;color:#1a2d4a;line-height:1.6;margin:0 0 8px;">
+					<?php 
+esc_html_e( 'This URL belongs to your site, not to any one platform. Every platform below uses this same URL, which is why it is shown here once rather than repeated on each card.', 'publisherkits-socialpromoter' );
+?>
+				</p>
 				<div class="pkits-sp-callback-url-row">
 					<span style="flex:1;"><?php 
 echo esc_html( $callback_url );
@@ -70,9 +75,20 @@ esc_html_e( 'Copy', 'publisherkits-socialpromoter' );
 ?>
 					</button>
 				</div>
-				<p style="font-size:12px;color:#8a9ab0;margin:4px 0 0;">
+				<p style="font-size:12px;color:#1a2d4a;line-height:1.6;margin:6px 0 0;">
+					<strong><?php 
+esc_html_e( 'X and Facebook:', 'publisherkits-socialpromoter' );
+?></strong>
 					<?php 
-esc_html_e( 'Add this URL to your developer app settings before connecting.', 'publisherkits-socialpromoter' );
+esc_html_e( 'copy this into your own developer app before you connect, or the authorisation will be refused.', 'publisherkits-socialpromoter' );
+?>
+				</p>
+				<p style="font-size:12px;color:#8a9ab0;line-height:1.6;margin:4px 0 0;">
+					<strong><?php 
+esc_html_e( 'LinkedIn and Bluesky:', 'publisherkits-socialpromoter' );
+?></strong>
+					<?php 
+esc_html_e( 'nothing to do &mdash; they do not use it. LinkedIn connects through the shared PublisherKits app, and Bluesky uses an app password.', 'publisherkits-socialpromoter' );
 ?>
 				</p>
 			</div>
@@ -92,8 +108,21 @@ foreach ( $connectors as $slug => $connector ) {
     $is_relay = 'relay' === $connector->get_auth_type();
     $is_apppw = 'apppassword' === $connector->get_auth_type();
     $icon_label = ( isset( $platform_icons[$slug] ) ? $platform_icons[$slug] : strtoupper( substr( $slug, 0, 2 ) ) );
-    // Determine status. Escaped at output, not here.
-    if ( !empty( $accounts ) ) {
+    /*
+     * Determine status. Escaped at output, not here.
+     *
+     * "Connected" used to mean only that an account row existed,
+     * which is a fact about the options table and not about whether
+     * posting works. A revoked token or a deleted developer app
+     * still read Connected while every scheduled post failed - on
+     * one live site for seven weeks and 146 consecutive sends. The
+     * badge now defers to the last send attempt, which is the only
+     * evidence available without posting something.
+     */
+    if ( !empty( $accounts ) && PKITS_SP_Queue::platform_send_failing( $slug, $accounts ) ) {
+        $status_class = 'pkits-sp-plat-status-needs';
+        $status_text = __( 'Not working', 'publisherkits-socialpromoter' );
+    } elseif ( !empty( $accounts ) ) {
         $status_class = 'pkits-sp-plat-status-connected';
         $status_text = __( 'Connected', 'publisherkits-socialpromoter' );
     } elseif ( $is_relay || $is_apppw || !empty( $creds ) ) {
@@ -498,27 +527,92 @@ esc_html_e( '1 shared URL', 'publisherkits-socialpromoter' );
 				</div>
 			</div>
 
-			<!-- Helpful guidance -->
+			<!-- Ask for help -->
+			<div class="pkits-sp-widget pkits-sp-guidance-widget">
+				<div class="pkits-sp-widget-header">
+					<div class="pkits-sp-widget-icon">&#10068;</div>
+					<h3 class="pkits-sp-widget-title"><?php 
+esc_html_e( 'Stuck? Ask here', 'publisherkits-socialpromoter' );
+?></h3>
+				</div>
+				<div class="pkits-sp-widget-body">
+					<p style="font-size:12px;color:#1a2d4a;line-height:1.6;margin:0 0 8px;">
+						<?php 
+esc_html_e( 'The round "? Help" button in the bottom-right corner of this screen opens a support assistant. Ask it anything about setting up a platform and it answers from the documentation for your installed version.', 'publisherkits-socialpromoter' );
+?>
+					</p>
+					<p style="font-size:12px;color:#8a9ab0;line-height:1.6;margin:0;">
+						<?php 
+esc_html_e( 'It is read-only: it explains, it never changes a setting, and it is never sent your post copy or your account names.', 'publisherkits-socialpromoter' );
+?>
+					</p>
+				</div>
+			</div>
+
+			<!-- Setup guides -->
+			<div class="pkits-sp-widget pkits-sp-guidance-widget">
+				<div class="pkits-sp-widget-header">
+					<div class="pkits-sp-widget-icon">&#128218;</div>
+					<h3 class="pkits-sp-widget-title"><?php 
+esc_html_e( 'Setup guides', 'publisherkits-socialpromoter' );
+?></h3>
+				</div>
+				<div class="pkits-sp-widget-body">
+					<p style="font-size:12px;color:#8a9ab0;line-height:1.6;margin:0 0 8px;">
+						<?php 
+esc_html_e( 'Step-by-step guides on the PublisherKits site:', 'publisherkits-socialpromoter' );
+?>
+					</p>
+					<ul class="pkits-sp-guidance-list">
+						<li><a href="https://publisherkits.com/docs/sp-connecting-x/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Connecting X (Twitter)', 'publisherkits-socialpromoter' );
+?></a></li>
+						<li><a href="https://publisherkits.com/docs/sp-connecting-facebook/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Connecting Facebook Pages', 'publisherkits-socialpromoter' );
+?></a></li>
+						<li><a href="https://publisherkits.com/docs/sp-connecting-linkedin/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Connecting LinkedIn', 'publisherkits-socialpromoter' );
+?></a></li>
+						<li><a href="https://publisherkits.com/docs/sp-connecting-bluesky/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Connecting Bluesky', 'publisherkits-socialpromoter' );
+?></a></li>
+						<li><a href="https://publisherkits.com/docs/sp-troubleshooting/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Troubleshooting a failed connection', 'publisherkits-socialpromoter' );
+?></a></li>
+						<li><a href="https://publisherkits.com/docs/sp-getting-started/" target="_blank" rel="noopener"><?php 
+esc_html_e( 'Getting started', 'publisherkits-socialpromoter' );
+?></a></li>
+					</ul>
+				</div>
+			</div>
+
+			<!-- Traps worth knowing -->
 			<div class="pkits-sp-widget pkits-sp-guidance-widget">
 				<div class="pkits-sp-widget-header">
 					<div class="pkits-sp-widget-icon">&#128161;</div>
 					<h3 class="pkits-sp-widget-title"><?php 
-esc_html_e( 'Helpful guidance', 'publisherkits-socialpromoter' );
+esc_html_e( 'Traps worth knowing', 'publisherkits-socialpromoter' );
 ?></h3>
 				</div>
 				<div class="pkits-sp-widget-body">
 					<ul class="pkits-sp-guidance-list">
 						<li><?php 
-esc_html_e( 'Add the callback URL to your developer app settings before connecting.', 'publisherkits-socialpromoter' );
+esc_html_e( 'The Callback URL at the top of this page is one URL for the whole site, shared by every platform. Paste it into your own X or Facebook developer app before you connect. LinkedIn and Bluesky do not use it.', 'publisherkits-socialpromoter' );
 ?></li>
 						<li><?php 
-esc_html_e( 'Keep your app credentials secure and never share them.', 'publisherkits-socialpromoter' );
+esc_html_e( 'Facebook also needs your bare domain in App settings > Basic > App domains. That is a separate field from the redirect URI, and leaving it empty is what produces the "Can not load URL" error.', 'publisherkits-socialpromoter' );
 ?></li>
 						<li><?php 
-esc_html_e( 'Test each connection after setup to ensure posting works correctly.', 'publisherkits-socialpromoter' );
+esc_html_e( 'X needs App permissions set to "Read and write" under User authentication settings. The default is read-only, which connects fine and then fails on the first send.', 'publisherkits-socialpromoter' );
 ?></li>
 						<li><?php 
-esc_html_e( 'More platforms can be added later as needed.', 'publisherkits-socialpromoter' );
+esc_html_e( 'Check the credential fields before saving. Browsers sometimes autofill a saved email address into the App ID box.', 'publisherkits-socialpromoter' );
+?></li>
+						<li><?php 
+esc_html_e( 'Connecting proves the credentials, not that posting works. Send one real post per platform afterwards and check it on Activity.', 'publisherkits-socialpromoter' );
+?></li>
+						<li><?php 
+esc_html_e( 'LinkedIn access expires about every 60 days, at LinkedIn, with no warning here. Check Activity every couple of months and reconnect if recent sends are failing.', 'publisherkits-socialpromoter' );
 ?></li>
 					</ul>
 				</div>
