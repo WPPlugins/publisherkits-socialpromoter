@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.55.0
+Stable tag: 1.55.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,11 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.55.1 =
+* Fix (Pro): Images posted to LinkedIn are no longer surrounded by blurred grey bars. They were being built at 1.91:1, the ratio LinkedIn's own documentation recommends, but the post tiles on your company page and on the page admin dashboard are fixed at 4:3 - so roughly a third of every tile was filler. Images are now built at 4:3 (1200x900), which fills those tiles and still renders edge to edge in the main feed. Applies to company Pages and personal profiles alike; X, Facebook and Bluesky are unchanged. Images already posted keep their old shape.
+* Fix (Pro): Less of your featured image is now cropped away on LinkedIn. Because most featured images are squarer than 1.91:1, the old canvas had to discard a lot of height to fill the frame - a 1868x1443 chart lost 32% of its picture, taking the top and bottom off it. On the new 4:3 canvas the same image loses 3%.
+* Fix (Pro): "Rewrite headlines to fit" no longer produces a truncated headline. The instruction to the AI set a character budget but nothing checked the reply, and a headline that came back over the budget was trimmed mid-word and then cached against that post - so it stayed wrong. The budget is now enforced: the AI gets one corrective attempt, and if it still overruns, your own headline is used instead. An over-length rewrite is never cached.
 
 = 1.55.0 =
 * New (Pro): SocialPromoter now tells you when a connection stops working. Until now a revoked token or a deleted developer app produced nothing but failed sends: on one site LinkedIn had been failing for a fortnight and X for seven weeks, 146 consecutive posts, with no warning anywhere. Repeated failures on the same account now raise a notice in the admin and send one email per incident, and an account that fails with an expired or revoked token is reported immediately rather than after several attempts. One message per incident, not one per failed post.
