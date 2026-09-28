@@ -1127,7 +1127,11 @@ echo wp_json_encode( $preview_accounts );
 			linkedin: {
 				bgColour: '#fff', accentColour: '#0A66C2',
 				avatarBg: '#0A66C2', avatarText: 'PK',
-				imageRatio: '52.25%', // 1.91:1
+				// MUST track PKITS_SP_Image_Brander::platform_dimensions(). The box
+				// uses object-fit:cover, so a ratio that disagrees with the real
+				// canvas silently crops the branded image - at 1.91:1 it sheared
+				// the headline and logo bands clean off the 4:3 LinkedIn render.
+				imageRatio: '75%', // 4:3 (1200x900)
 				footer: '&#128077; Like &nbsp;&nbsp; &#128172; Comment &nbsp;&nbsp; &#128257; Repost &nbsp;&nbsp; &#9993; Send',
 				footerColour: '#666',
 				maxChars: 3000,
@@ -1191,7 +1195,7 @@ echo wp_json_encode( $preview_accounts );
 			html += '</div>';
 		} else {
 			// Placeholder
-			var dims = { x: '1200×675', facebook: '1200×630', linkedin: '1200×627' };
+			var dims = { x: '1200×675', facebook: '1200×630', linkedin: '1200×900', bluesky: '1200×675' };
 			html += '<div style="position:relative;width:100%;padding-top:' + cfg.imageRatio + ';background:#e8edf2;">';
 			html += '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:12px;">No image selected &nbsp;&#183;&nbsp; ' + ( dims[ platform ] || '' ) + '</div>';
 			html += '</div>';

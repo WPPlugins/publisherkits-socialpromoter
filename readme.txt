@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.55.1
+Stable tag: 1.55.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,10 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.55.2 =
+* Fix: The Compose preview no longer cuts the headline and logo bands off the LinkedIn image. The preview box was still shaped to the old 1.91:1 image, so the taller 4:3 image introduced in 1.55.1 overflowed it and was trimmed top and bottom - exactly where the bands sit. The image itself was always correct; only the on-screen preview was cropping it, and anything you posted carried its full branding.
+* Fix (Pro): The "Reconnect the account" button on the broken-connection warning now takes you to the platform that needs reconnecting, and highlights it. Previously it linked to the Platforms screen as a whole - so if the warning appeared while you were already on that screen, clicking it reloaded the page and appeared to do nothing at all.
 
 = 1.55.1 =
 * Fix (Pro): Images posted to LinkedIn are no longer surrounded by blurred grey bars. They were being built at 1.91:1, the ratio LinkedIn's own documentation recommends, but the post tiles on your company page and on the page admin dashboard are fixed at 4:3 - so roughly a third of every tile was filler. Images are now built at 4:3 (1200x900), which fills those tiles and still renders edge to edge in the main feed. Applies to company Pages and personal profiles alike; X, Facebook and Bluesky are unchanged. Images already posted keep their old shape.

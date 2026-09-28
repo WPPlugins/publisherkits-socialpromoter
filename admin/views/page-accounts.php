@@ -133,7 +133,9 @@ foreach ( $connectors as $slug => $connector ) {
         $status_text = __( 'Needs credentials', 'publisherkits-socialpromoter' );
     }
     ?>
-				<div class="pkits-sp-plat-card">
+				<div class="pkits-sp-plat-card" id="pkits-sp-plat-<?php 
+    echo esc_attr( $slug );
+    ?>">
 					<div class="pkits-sp-plat-card-header">
 						<div class="pkits-sp-plat-icon pkits-sp-plat-icon-<?php 
     echo esc_attr( $slug );
