@@ -678,6 +678,31 @@ class PKITS_SP_Admin {
     }
 
     /**
+     * Restore a disconnected account, keeping its previous posting selection.
+     *
+     * Disconnect is now a soft marker rather than a hard delete, so the row
+     * stays on the Platforms table and can be brought back without
+     * reconnecting the whole platform.
+     *
+     * @return void
+     */
+    public function handle_reconnect_account() {
+        if ( !current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'publisherkits-socialpromoter' ) );
+        }
+        check_admin_referer( 'pkits_sp_reconnect_account' );
+        $storage_id = sanitize_key( wp_unslash( $_POST['pkits_sp_storage_id'] ?? '' ) );
+        if ( !empty( $storage_id ) && PKITS_SP_Accounts::reconnect( $storage_id ) ) {
+            set_transient( 'pkits_sp_admin_notice', array(
+                'type'    => 'success',
+                'message' => 'Account reconnected. Its previous posting selection has been restored.',
+            ), 60 );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+        exit;
+    }
+
+    /**
      * Handle Cancel Queue Item form submission from the Queue admin page.
      *
      * @return void

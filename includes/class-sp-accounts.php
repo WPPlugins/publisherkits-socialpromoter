@@ -81,7 +81,81 @@ class PKITS_SP_Accounts {
 	 * @return bool
 	 */
 	public static function is_active( array $account ) {
+		// A disconnected account is never active, whatever its flag says.
+		if ( ! empty( $account['disconnected'] ) ) {
+			return false;
+		}
 		return ! isset( $account['active'] ) || ! empty( $account['active'] );
+	}
+
+	/**
+	 * Whether an account has been disconnected but kept on the list.
+	 *
+	 * Disconnect used to unset() the record outright, so the row vanished and
+	 * an individual page could not be restored - the only route back was
+	 * reconnecting the whole platform. Reported 2026-10-07.
+	 *
+	 * @param array $account Account data.
+	 * @return bool
+	 */
+	public static function is_disconnected( array $account ) {
+		return ! empty( $account['disconnected'] );
+	}
+
+	/**
+	 * Accounts for a platform that are still connected.
+	 *
+	 * Distinct from get_by_platform(), which also returns disconnected rows so
+	 * the Platforms table can show them greyed out with a Reconnect button.
+	 *
+	 * @param string $platform Platform slug.
+	 * @return array
+	 */
+	public static function get_connected_by_platform( $platform ) {
+		return array_filter(
+			self::get_by_platform( $platform ),
+			function ( $account ) {
+				return ! self::is_disconnected( $account );
+			}
+		);
+	}
+
+	/**
+	 * Whether a connected account belongs to the site it is connected on.
+	 *
+	 * Strict: the account label must normalise to exactly this site's name,
+	 * its domain label, or its full host. Deliberately not fuzzy - a loose
+	 * match here silently arms the wrong brand, and failing to match is the
+	 * safe outcome because it leaves the account off.
+	 *
+	 * @param array $account Account data.
+	 * @return bool
+	 */
+	public static function matches_host_site( array $account ) {
+		$label = isset( $account['label'] ) ? (string) $account['label'] : '';
+		// Strip the trailing type marker the connectors append, e.g. "(Company)".
+		$label = preg_replace( '/\s*\((?:company|page|profile|personal)\)\s*$/i', '', $label );
+
+		$normalise = static function ( $value ) {
+			return strtolower( preg_replace( '/[^A-Za-z0-9]/', '', (string) $value ) );
+		};
+
+		$target = $normalise( $label );
+		if ( '' === $target ) {
+			return false;
+		}
+
+		$candidates = array( $normalise( get_bloginfo( 'name' ) ) );
+
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		if ( $host ) {
+			$host         = preg_replace( '/^www\./i', '', $host );
+			$labels       = explode( '.', $host );
+			$candidates[] = $normalise( $labels[0] );
+			$candidates[] = $normalise( $host );
+		}
+
+		return in_array( $target, array_filter( $candidates ), true );
 	}
 
 	/**
@@ -152,7 +226,31 @@ class PKITS_SP_Accounts {
 		}
 
 		$id        = sanitize_key( $account['platform'] . '_' . $account['account_id'] );
+		$existing  = isset( $raw[ $id ] ) && is_array( $raw[ $id ] ) ? $raw[ $id ] : null;
 		$encrypted = self::encrypt_account( $account );
+
+		if ( null !== $existing ) {
+			// Reconnect. save() replaces the whole record, so without this a
+			// reconnect silently re-armed every page the owner had unticked.
+			if ( array_key_exists( 'active', $existing ) ) {
+				$encrypted['active'] = $existing['active'];
+			}
+		} else {
+			// New account: OFF unless it is this site's own page. Connecting
+			// LinkedIn returns every company page the user administers - 13 on
+			// one estate site - and defaulting them all on arms unrelated
+			// brands from a single click.
+			//
+			// NOTE the asymmetry with is_active(), which still treats an ABSENT
+			// flag as on. Accounts connected before this existed have no flag,
+			// and flipping that fallback would switch off posting on every
+			// installed site at once. New accounts get an explicit 0 instead.
+			$encrypted['active'] = self::matches_host_site( $account ) ? 1 : 0;
+		}
+
+		// Saving an account always means it is connected again.
+		unset( $encrypted['disconnected'] );
+
 		$raw[ $id ] = $encrypted;
 
 		update_option( self::ACCOUNTS_KEY, $raw, false );
@@ -166,6 +264,44 @@ class PKITS_SP_Accounts {
 	 * @return bool
 	 */
 	public static function delete( $storage_id ) {
+		$raw = get_option( self::ACCOUNTS_KEY, array() );
+		if ( ! is_array( $raw ) || ! isset( $raw[ $storage_id ] ) ) {
+			return false;
+		}
+		// Soft disconnect: keep the row so the table can offer Reconnect. The
+		// posting flag is left untouched on purpose, so reconnecting restores
+		// the selection the owner had rather than re-defaulting it.
+		$raw[ $storage_id ]['disconnected'] = time();
+		update_option( self::ACCOUNTS_KEY, $raw, false );
+		return true;
+	}
+
+	/**
+	 * Clear the disconnected marker, restoring the previous posting selection.
+	 *
+	 * @param string $storage_id The storage key (platform_accountid).
+	 * @return bool True if the account exists and was reconnected.
+	 */
+	public static function reconnect( $storage_id ) {
+		$raw = get_option( self::ACCOUNTS_KEY, array() );
+		if ( ! is_array( $raw ) || ! isset( $raw[ $storage_id ] ) ) {
+			return false;
+		}
+		unset( $raw[ $storage_id ]['disconnected'] );
+		update_option( self::ACCOUNTS_KEY, $raw, false );
+		return true;
+	}
+
+	/**
+	 * Remove an account record outright.
+	 *
+	 * The hard delete that delete() used to be. Nothing in the UI calls this
+	 * yet; it exists so a genuine purge is still possible.
+	 *
+	 * @param string $storage_id The storage key (platform_accountid).
+	 * @return bool
+	 */
+	public static function purge( $storage_id ) {
 		$raw = get_option( self::ACCOUNTS_KEY, array() );
 		if ( ! is_array( $raw ) || ! isset( $raw[ $storage_id ] ) ) {
 			return false;

@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.55.2
+Stable tag: 1.56.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,17 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.56.0 =
+* New: Support Copilot can now answer Help questions using an AI provider you have already connected to this site, instead of our support service. It runs on the WordPress core AI Client and reads no licence, token or plugin data, so it works the same in the free and Pro builds. If a local answer fails it falls back to the support service, sending the question and recent chat history - the privacy notice and Answer mode text now say so plainly.
+* Fix: The in-plugin support link now reaches the right place. The Freemius contact form was enabled and the support link hidden, which is the wrong way round: that form emails us but never raises a ticket, and a customer report went unanswered because of it. Paying customers now get the plugin support desk, free users the WordPress.org forum.
+* Fix (Pro): Connecting LinkedIn no longer switches on posting for every company page you administer. The shared app returns every page you have rights to - thirteen on one of our own sites - and all of them used to become live posting targets from a single click. Only the page matching this site is pre-selected now; tick any others you want. Accounts you have already connected are not affected.
+* Fix (Pro): Disconnecting an account no longer removes it from the list. It stays, greyed out, with a Reconnect button, and reconnecting restores the posting selection it had. Disconnect also asks for confirmation now, and points out that unticking Use for posting is what you want if you only mean to stop posting there.
+* Fix (Pro): Reconnecting a platform keeps your posting selection instead of re-enabling every account on it.
+* Fix: Each platform on the Platforms screen now explains its connected state rather than repeating the first-time setup instruction forever. LinkedIn in particular told you to click Connect even when company pages were already connected and listed underneath it.
+* Fix: The Compose screen now explains each section, including which field prints on the image and which is the text of the post. Selecting a post fills the copy box with its title, so the two start out identical, and nothing said they were different.
+* Fix (Pro): Saving an Image headline now updates an open preview immediately instead of asking you to close and reopen it.
+* Fix: Selecting a second or subsequent account no longer scrolls the page down to the new panel.
 
 = 1.55.2 =
 * Fix: The Compose preview no longer cuts the headline and logo bands off the LinkedIn image. The preview box was still shaped to the old 1.91:1 image, so the taller 4:3 image introduced in 1.55.1 overflowed it and was trimmed top and bottom - exactly where the bands sit. The image itself was always correct; only the on-screen preview was cropping it, and anything you posted carried its full branding.

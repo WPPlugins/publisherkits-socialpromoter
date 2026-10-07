@@ -102,9 +102,18 @@ esc_html_e( 'Platform connections', 'publisherkits-socialpromoter' );
 			<?php 
 foreach ( $connectors as $slug => $connector ) {
     $creds = PKITS_SP_Accounts::get_app_credentials( $slug );
+    // $accounts drives the TABLE and includes disconnected rows so they
+    // can be shown greyed with a Reconnect button. $connected drives
+    // the status badge and the description, which must not count a
+    // disconnected page as a working connection.
     $accounts = PKITS_SP_Accounts::get_by_platform( $slug );
+    $connected = PKITS_SP_Accounts::get_connected_by_platform( $slug );
     $fields = $connector->get_credential_fields();
-    $desc = $connector->get_accounts_description();
+    // Once something IS connected, the first-run instruction stops being
+    // true and reads as an unfinished task. Connectors may supply a second
+    // description for that state; method_exists keeps it optional so the
+    // interface is unchanged and a connector without one still works.
+    $desc = ( !empty( $connected ) && method_exists( $connector, 'get_connected_description' ) ? $connector->get_connected_description() : $connector->get_accounts_description() );
     $is_relay = 'relay' === $connector->get_auth_type();
     $is_apppw = 'apppassword' === $connector->get_auth_type();
     $icon_label = ( isset( $platform_icons[$slug] ) ? $platform_icons[$slug] : strtoupper( substr( $slug, 0, 2 ) ) );
@@ -119,10 +128,10 @@ foreach ( $connectors as $slug => $connector ) {
      * badge now defers to the last send attempt, which is the only
      * evidence available without posting something.
      */
-    if ( !empty( $accounts ) && PKITS_SP_Queue::platform_send_failing( $slug, $accounts ) ) {
+    if ( !empty( $connected ) && PKITS_SP_Queue::platform_send_failing( $slug, $connected ) ) {
         $status_class = 'pkits-sp-plat-status-needs';
         $status_text = __( 'Not working', 'publisherkits-socialpromoter' );
-    } elseif ( !empty( $accounts ) ) {
+    } elseif ( !empty( $connected ) ) {
         $status_class = 'pkits-sp-plat-status-connected';
         $status_text = __( 'Connected', 'publisherkits-socialpromoter' );
     } elseif ( $is_relay || $is_apppw || !empty( $creds ) ) {
@@ -380,8 +389,11 @@ foreach ( $connectors as $slug => $connector ) {
 								<tbody>
 									<?php 
         foreach ( $accounts as $storage_id => $account ) {
+            $is_off = PKITS_SP_Accounts::is_disconnected( $account );
             ?>
-										<tr>
+										<tr<?php 
+            echo ( $is_off ? ' style="opacity:0.55;"' : '' );
+            ?>>
 											<?php 
             if ( $multi_account ) {
                 ?>
@@ -396,14 +408,28 @@ foreach ( $connectors as $slug => $connector ) {
                 ?>"
 														<?php 
                 checked( PKITS_SP_Accounts::is_active( $account ) );
+                ?>
+														<?php 
+                disabled( $is_off );
                 ?> />
 												</td>
 											<?php 
             }
             ?>
-											<td><strong><?php 
+											<td>
+												<strong><?php 
             echo esc_html( $account['label'] );
-            ?></strong></td>
+            ?></strong>
+												<?php 
+            if ( $is_off ) {
+                ?>
+													<span style="margin-left:6px;font-size:11px;font-weight:600;color:#8a5a2e;text-transform:uppercase;letter-spacing:0.3px;"><?php 
+                esc_html_e( 'Disconnected', 'publisherkits-socialpromoter' );
+                ?></span>
+												<?php 
+            }
+            ?>
+											</td>
 											<?php 
             if ( 'linkedin' === $slug ) {
                 ?>
@@ -417,20 +443,50 @@ foreach ( $connectors as $slug => $connector ) {
             echo esc_html( $account['connected_at'] ?? '-' );
             ?></td>
 											<td>
-												<form method="post" action="<?php 
-            echo esc_url( admin_url( 'admin-post.php' ) );
-            ?>" style="display:inline;">
-													<?php 
-            wp_nonce_field( 'pkits_sp_delete_account' );
+												<?php 
+            if ( $is_off ) {
+                ?>
+													<form method="post" action="<?php 
+                echo esc_url( admin_url( 'admin-post.php' ) );
+                ?>" style="display:inline;">
+														<?php 
+                wp_nonce_field( 'pkits_sp_reconnect_account' );
+                ?>
+														<input type="hidden" name="action" value="pkits_sp_reconnect_account" />
+														<input type="hidden" name="pkits_sp_storage_id" value="<?php 
+                echo esc_attr( $storage_id );
+                ?>" />
+														<button type="submit" class="button button-small button-primary"><?php 
+                esc_html_e( 'Reconnect', 'publisherkits-socialpromoter' );
+                ?></button>
+													</form>
+												<?php 
+            } else {
+                ?>
+													<form method="post" action="<?php 
+                echo esc_url( admin_url( 'admin-post.php' ) );
+                ?>" style="display:inline;"
+														onsubmit="return confirm( <?php 
+                echo esc_attr( wp_json_encode( sprintf( 
+                    /* translators: %s: account name. */
+                    __( 'Disconnect %s? It stays listed so you can reconnect it. If you only want to stop posting to it, untick Use for posting instead.', 'publisherkits-socialpromoter' ),
+                    $account['label']
+                 ) ) );
+                ?> );">
+														<?php 
+                wp_nonce_field( 'pkits_sp_delete_account' );
+                ?>
+														<input type="hidden" name="action" value="pkits_sp_delete_account" />
+														<input type="hidden" name="pkits_sp_storage_id" value="<?php 
+                echo esc_attr( $storage_id );
+                ?>" />
+														<button type="submit" class="button button-small"><?php 
+                esc_html_e( 'Disconnect', 'publisherkits-socialpromoter' );
+                ?></button>
+													</form>
+												<?php 
+            }
             ?>
-													<input type="hidden" name="action" value="pkits_sp_delete_account" />
-													<input type="hidden" name="pkits_sp_storage_id" value="<?php 
-            echo esc_attr( $storage_id );
-            ?>" />
-													<button type="submit" class="button button-small"><?php 
-            esc_html_e( 'Disconnect', 'publisherkits-socialpromoter' );
-            ?></button>
-												</form>
 											</td>
 										</tr>
 									<?php 

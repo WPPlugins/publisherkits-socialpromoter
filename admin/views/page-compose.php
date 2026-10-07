@@ -141,7 +141,7 @@ if ( !$has_accounts ) {
     esc_html_e( 'Select accounts', 'publisherkits-socialpromoter' );
     ?></h2>
 					<p class="pkits-sp-card-desc"><?php 
-    esc_html_e( 'Choose which accounts to post to. Each gets its own copy panel.', 'publisherkits-socialpromoter' );
+    esc_html_e( 'Choose which accounts to post to. Ticking one opens a copy panel for it further down, seeded from your Master copy, so you can word each platform differently. Unticking removes that panel and its wording.', 'publisherkits-socialpromoter' );
     ?></p>
 				</div>
 				<div class="pkits-sp-card-body">
@@ -204,7 +204,10 @@ if ( !$has_accounts ) {
     esc_html_e( 'Master copy', 'publisherkits-socialpromoter' );
     ?></h2>
 					<p class="pkits-sp-card-desc"><?php 
-    esc_html_e( 'Write your base copy here. Select accounts above and it seeds each platform panel below.', 'publisherkits-socialpromoter' );
+    esc_html_e( 'The words of your post: what people read ABOVE the image in the feed. It starts as the post title for convenience, but you can write anything. Selecting an account above seeds that panel from this box.', 'publisherkits-socialpromoter' );
+    ?></p>
+					<p class="pkits-sp-card-desc" style="color:#8a5a2e;"><?php 
+    esc_html_e( 'This does NOT change the text printed on the image. That is the Image headline field, in the blue panel at the top of this page.', 'publisherkits-socialpromoter' );
     ?></p>
 				</div>
 				<div class="pkits-sp-card-body">
@@ -237,6 +240,9 @@ if ( !$has_accounts ) {
 					<h2 class="pkits-sp-card-title"><?php 
     esc_html_e( 'Options', 'publisherkits-socialpromoter' );
     ?></h2>
+					<p class="pkits-sp-card-desc"><?php 
+    esc_html_e( 'Settings shared by every account you selected: the picture, the link, and when it goes out. The picture is resized per platform and your headline bar and logo are drawn onto it.', 'publisherkits-socialpromoter' );
+    ?></p>
 				</div>
 				<div class="pkits-sp-card-body">
 					<div class="pkits-sp-form-grid">
@@ -798,12 +804,29 @@ echo wp_json_encode( esc_html__( 'URL override for this platform', 'publisherkit
 		$urlRow.append( $urlInput );
 
 		// Extension point: additional panel content may attach here.
-		$body.append( $textarea ).append( $counter ).append( $urlRow );
+		// Repeat the copy-vs-image distinction where people actually type. The
+		// Image headline field is in a different card near the top of the page,
+		// so without this the panel reads as though it drives the whole post.
+		var $panelHint = $( '<p>' )
+			.css( { fontSize: '11px', lineHeight: '1.5', color: '#8a9ab0', margin: '2px 0 0' } )
+			.text( <?php 
+echo wp_json_encode( esc_html__( 'The post text for this account. The words on the image are set once, in Image headline at the top of the page.', 'publisherkits-socialpromoter' ) );
+?> );
+
+		$body.append( $textarea ).append( $counter ).append( $panelHint ).append( $urlRow );
 		if ( typeof attachAiPanel === 'function' ) { attachAiPanel( $body, storageId ); }
 		$panel.append( $header ).append( $body );
 		$( '#pkits-sp-platform-panels' ).append( $panel );
 
-		$textarea.trigger( 'focus' );
+		// Focus the new panel's textarea so you can type straight away - but do
+		// NOT let the browser scroll it into view. Ticking a second or fourth
+		// account dragged the page down to a panel far below the selector, and you
+		// had to scroll back up to carry on choosing. preventScroll is ignored by
+		// very old browsers, which simply get the previous behaviour.
+		if ( $textarea[0] && typeof $textarea[0].focus === 'function' ) {
+			try { $textarea[0].focus( { preventScroll: true } ); }
+			catch ( e ) { $textarea.trigger( 'focus' ); }
+		}
 	}
 
 	// ----------------------------------------------------------------
@@ -1216,6 +1239,23 @@ echo wp_json_encode( $preview_accounts );
 		// Set the preview image src via attr() so a data: or user URL is never
 		// interpolated into an HTML string (attribute-context safety).
 		if ( imageUrl ) { $card.find( '.pkits-sp-preview-img' ).attr( 'src', imageUrl ); }
+	}
+
+	// Re-render an ALREADY-OPEN preview. Anything feeding the branded image can
+	// change while the modal is on screen - the Image headline in particular -
+	// and the rendered image is cached per platform, so the cache has to be
+	// dropped first or the stale headline comes straight back. Keeps you on the
+	// tab you were looking at. Returns false when the modal is shut, so callers
+	// can word their own status message accordingly.
+	function refreshOpenPreview() {
+		if ( ! $( '#pkits-sp-preview-modal' ).is( ':visible' ) ) { return false; }
+		var keep = currentPreviewPlatform;
+		previewImageCache = {};
+		buildPreviewTabs();
+		var $tab = keep ? $( '#pkits-sp-preview-tabs button[data-platform="' + keep + '"]' ) : $();
+		if ( ! $tab.length ) { $tab = $( '#pkits-sp-preview-tabs button:first' ); }
+		$tab.trigger( 'click' );
+		return true;
 	}
 
 	// Open preview modal

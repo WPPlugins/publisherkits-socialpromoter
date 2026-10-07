@@ -68,6 +68,22 @@ class PKITS_SP_Connector_X implements PKITS_SP_Connector_Interface {
     }
 
     /**
+     * Description shown once at least one account IS connected.
+     *
+     * get_accounts_description() is first-run instruction. It used to show
+     * forever, so a live site with two company pages connected still read
+     * "Click Connect to authorise", which is indistinguishable from an
+     * unfinished setup step. Reported 2026-10-06. Optional by design: the
+     * view falls back to get_accounts_description() when a connector does
+     * not define this, so the interface stays unchanged.
+     *
+     * @return string HTML-safe string (anchors survive wp_kses on output).
+     */
+    public function get_connected_description() {
+        return 'Connected. X bills about $0.01 per post under Pay Per Use, so keep an eye on your credit balance at <a href="https://developer.twitter.com/en/portal/billing" target="_blank" rel="noopener noreferrer">developer.twitter.com/en/portal/billing</a> and enable Auto Recharge so posting is not interrupted. Connect again to add another account, or Disconnect to remove one.';
+    }
+
+    /**
      * X API base URL for OAuth.
      *
      * @var string

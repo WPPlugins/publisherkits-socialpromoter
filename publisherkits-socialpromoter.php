@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.55.2
+ * Version:     1.56.0
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.55.2' );
+    define( 'PKITS_SP_VERSION', '1.56.0' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -69,7 +69,7 @@ if ( function_exists( 'pkits_sp_fs' ) ) {
                         'slug'           => 'publisherkits-socialpromoter-settings',
                         'override_exact' => true,
                         'contact'        => false,
-                        'support'        => false,
+                        'support'        => true,
                         'parent'         => array(
                             'slug' => 'publisherkits-socialpromoter-accounts',
                         ),
@@ -81,6 +81,15 @@ if ( function_exists( 'pkits_sp_fs' ) ) {
         }
 
         pkits_sp_fs();
+        // The SDK hardcodes the Support Forum link to WordPress.org and
+        // never reads the plan's support fields, so route it here.
+        pkits_sp_fs()->add_filter( 'support_forum_url', function ( $url ) {
+            // Paid customers get the support desk; free users keep the
+            // WordPress.org forum this filter is handed by default.
+            // is_paying() survives the free-build strip; a
+            // __premium_only check would not.
+            return ( pkits_sp_fs()->is_paying() ? 'https://bwtlsupport.com/publisherkits-socialpromoter-plugin/' : $url );
+        } );
         do_action( 'pkits_sp_fs_loaded' );
     }
     // Keep the Freemius opt-in / account screens inside the SocialPromoter menu.

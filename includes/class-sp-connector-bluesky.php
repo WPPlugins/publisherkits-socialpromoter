@@ -71,6 +71,22 @@ class PKITS_SP_Connector_Bluesky implements PKITS_SP_Connector_Interface {
     }
 
     /**
+     * Description shown once at least one account IS connected.
+     *
+     * get_accounts_description() is first-run instruction. It used to show
+     * forever, so a live site with two company pages connected still read
+     * "Click Connect to authorise", which is indistinguishable from an
+     * unfinished setup step. Reported 2026-10-06. Optional by design: the
+     * view falls back to get_accounts_description() when a connector does
+     * not define this, so the interface stays unchanged.
+     *
+     * @return string HTML-safe string (anchors survive wp_kses on output).
+     */
+    public function get_connected_description() {
+        return esc_html__( 'Connected with an app password. Connect again to add another handle, or Disconnect to remove one. If posting starts failing, regenerate the app password under Bluesky Settings then App Passwords and reconnect.', 'publisherkits-socialpromoter' );
+    }
+
+    /**
      * Create an authenticated session from a handle and app password.
      *
      * @param string $handle       Bluesky handle (with or without a leading @).

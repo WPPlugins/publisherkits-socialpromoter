@@ -123,6 +123,7 @@ class PKITS_SP_Core {
             add_action( 'admin_post_pkits_sp_save_credentials', array($this->admin, 'handle_save_credentials') );
             add_action( 'admin_post_pkits_sp_linkedin_callback', array($this->admin, 'process_linkedin_relay_callback') );
             add_action( 'admin_post_pkits_sp_delete_account', array($this->admin, 'handle_delete_account') );
+            add_action( 'admin_post_pkits_sp_reconnect_account', array($this->admin, 'handle_reconnect_account') );
             add_action( 'admin_post_pkits_sp_bluesky_connect', array($this->admin, 'handle_bluesky_connect') );
             add_action( 'admin_post_pkits_sp_save_active_accounts', array($this->admin, 'handle_save_active_accounts') );
             add_action( 'admin_post_pkits_sp_cancel_queue_item', array($this->admin, 'handle_cancel_queue_item') );

@@ -4,8 +4,8 @@
  *
  * Self-contained, host-agnostic popup help chat for the WordPress admin.
  * Renders a floating help launcher on the host plugin's admin screens and
- * proxies chat/escalation to the Black and White Digital support hub
- * (BW Support AI /copilot endpoints). The widget is strictly read-only:
+ * proxies chat/escalation to the plugin author's support hub
+ * (/copilot endpoints). The widget is strictly read-only:
  * beyond its own consent + settings options it never modifies site state.
  *
  * This module is vendored verbatim into multiple plugin suites. It must
@@ -18,7 +18,7 @@
  * direct-access guard, which must stay close to the top of the file.
  *
  * @package BlackWhiteDigital\SupportCopilot
- * @version 2.1.4
+ * @version 2.1.5
  */
 
 namespace BlackWhiteDigital\SupportCopilot;
@@ -71,7 +71,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 		/**
 		 * Module version (independent of any host plugin version).
 		 */
-		const MODULE_VERSION = '2.1.4';
+		const MODULE_VERSION = '2.1.5';
 
 		/**
 		 * Max history turns sent per request (hub caps at 20).
@@ -202,7 +202,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				'launcher_title'                   => 'Open the support assistant (answers usage and setup questions on this screen, no page change)',
 				'panel_subtitle'                   => 'Instant answers about this plugin',
 				'consent_heading'                  => 'Before you start',
-				'consent_body'                     => 'To answer your questions, this assistant sends your message, the chat history and a small read-only diagnostic snapshot — the plugin version, the versions of installed companion plugins, the admin screen you are on, and a short whitelist of non-sensitive settings — to the plugin author\'s support service at %host%. No API keys, passwords, contact records or site content are ever sent, and the assistant cannot change anything on your site. Chats are not stored on the support server; only if you later choose "Send to support" is the conversation retained, with the email address you give and your WordPress first and last name, so that it can become a support ticket.',
+				'consent_body'                     => 'To answer your questions, this assistant sends your message, the chat history and a small read-only diagnostic snapshot — the plugin version, the versions of installed companion plugins, the admin screen you are on, and a short whitelist of non-sensitive settings — to the plugin author\'s support service at %host%. If this site has its own AI provider configured, the assistant tries that provider first: your question goes to your provider, and the support service is asked only for documentation matched to your version — no question or chat text is sent to it. If that local answer fails and this site is authorised to use the support service, the assistant automatically falls back to the support service, and your question and recent chat history are then sent to it as described above. No API keys, passwords, contact records or site content are ever sent, and the assistant cannot change anything on your site. Chats are not stored on the support server; only if you later choose "Send to support" is the conversation retained, with the email address you give and your WordPress first and last name, so that it can become a support ticket.',
 				'consent_accept'                   => 'Agree and start chatting',
 				'consent_accept_hint'              => 'Records your agreement for this whole site and enables the assistant for everyone who can use it. Only a user with settings access can accept. You can withdraw consent on the settings page.',
 				'greeting'                         => 'Hi! Ask me anything about setting up or using this plugin. I answer from documentation matched to your installed version.',
@@ -243,7 +243,7 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				'settings_endpoint_desc'           => 'Base URL of the support service the assistant talks to (must be https://). Leave blank to use the default shown below. Only change this if the plugin author tells you to.',
 				'settings_mode_label'              => 'Answer mode',
 				'settings_mode_local_title'        => 'This site\'s own AI (detected)',
-				'settings_mode_local_desc'         => 'Questions are answered locally on the AI provider configured on this site, at this site\'s expense. The support service is used only to fetch version-matched knowledge files, and as an automatic fallback if the local AI fails. Locally answered replies are labelled in the chat.',
+				'settings_mode_local_desc'         => 'Questions are answered locally on the AI provider configured on this site, at this site\'s expense. The support service is asked only for version-matched knowledge files (no question or chat text). If the local AI fails and this site is authorised for the support service, the assistant automatically falls back to it, and the question and recent chat history are then sent to the support service. Locally answered replies are labelled in the chat.',
 				'settings_mode_hub_title'          => 'Support service',
 				'settings_mode_hub_desc'           => 'No local AI provider is configured on this site, so questions are answered by the plugin author\'s support service. If this site later gains its own AI key, the assistant switches to local answering automatically — no setting needed here.',
 				'settings_consent_label'           => 'Privacy consent',
@@ -443,8 +443,9 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 		}
 
 		/**
-		 * Whether an endpoint URL may be used: https only. The hub token rides
-		 * on every request, so a cleartext endpoint would expose it in transit.
+		 * Whether an endpoint URL may be used: https only, except on a local
+		 * development install. The hub token rides on every request, so a
+		 * cleartext endpoint would expose it in transit.
 		 *
 		 * @param string $url Endpoint base or full request URL.
 		 * @return bool
@@ -454,17 +455,12 @@ if ( ! class_exists( __NAMESPACE__ . '\\Copilot' ) ) :
 				return true;
 			}
 
-			/**
-			 * Filters whether a non-https support endpoint is allowed.
-			 *
-			 * Intended for local development only — never enable in production:
-			 * the widget token would travel in cleartext.
-			 *
-			 * @param bool   $allow Default false.
-			 * @param string $url   The endpoint URL being checked.
-			 * @param string $id    The copilot instance id.
-			 */
-			return (bool) apply_filters( 'black_white_digital_support_copilot_allow_insecure_endpoint', false, $url, $this->config['id'] );
+			// A cleartext endpoint is allowed only on a site that declares itself
+			// a local development install (WP_ENVIRONMENT_TYPE 'local'), never in
+			// production: the widget token would travel in cleartext. 2.1.5
+			// replaced the former allow-insecure filter, whose fixed name could
+			// carry no host prefix in a verbatim-vendored module.
+			return function_exists( 'wp_get_environment_type' ) && 'local' === wp_get_environment_type();
 		}
 
 		/**

@@ -22,32 +22,35 @@
  * move to 2.x together; no BWD_* alias is provided by design.
  *
  * @package BlackWhiteDigital\SupportCopilot
- * @version 2.1.4
+ * @version 2.1.5
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/**
- * Version of the Support Copilot module vendored in THIS plugin.
+/*
+ * Register THIS copy's version with the shared loader.
  *
- * Bump together with Copilot::MODULE_VERSION on any module change. The loader
- * compares this across all vendored copies with version_compare(); the highest
- * wins. A variable, not a constant: constants collide across copies, variables
- * do not.
+ * $bwdsc_this_version is the version of the module vendored in this plugin.
+ * Bump it together with Copilot::MODULE_VERSION on any module change. The
+ * loader compares it across all vendored copies with version_compare(); the
+ * highest wins. It is a closure-local variable: not a constant (constants
+ * collide across copies) and, since 2.1.5, not a global either (a global in a
+ * verbatim-vendored file can carry no host prefix, which Plugin Check flags).
+ * Each copy's entry runs its own closure, so every copy registers its own
+ * version and nothing leaks into the next copy's require.
  */
-$bwdsc_this_version = '2.1.4';
+( static function () {
+	$bwdsc_this_version = '2.1.5';
 
-// The loader is a tiny, FROZEN registry shared by all vendored copies. The
-// first copy to load defines it; later copies reuse it (class_exists guard
-// inside). Versioned behaviour lives in the class file it loads, never here.
-require_once __DIR__ . '/class-loader.php';
+	// The loader is a tiny, FROZEN registry shared by all vendored copies. The
+	// first copy to load defines it; later copies reuse it (class_exists guard
+	// inside). Versioned behaviour lives in the class file it loads, never here.
+	require_once __DIR__ . '/class-loader.php';
 
-\BlackWhiteDigital\SupportCopilot\Loader::register( $bwdsc_this_version, __DIR__ );
-
-// Don't leak into the next copy's require of its own entry file.
-unset( $bwdsc_this_version );
+	\BlackWhiteDigital\SupportCopilot\Loader::register( $bwdsc_this_version, __DIR__ );
+} )();
 
 // Negotiate once every host has had a chance to register. Hosts commonly
 // register inside their own plugins_loaded callbacks (adding a later priority

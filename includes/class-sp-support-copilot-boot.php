@@ -116,6 +116,13 @@ class PKITS_SP_Support_Copilot_Boot {
 					'pkits_sp_settings.delete_data_on_uninstall',
 				),
 				'diagnostics'         => array( __CLASS__, 'diagnostics' ),
+				// The customer's own AI answers wherever one is connected in
+				// WordPress, at their cost; the support service answers only where
+				// none is. The bridge below runs on the WordPress core AI Client
+				// and uses no AI code of this plugin's own.
+				'local_ai'            => array( __CLASS__, 'local_ai' ),
+				'local_ai_available'  => array( __CLASS__, 'local_ai_available' ),
+				'connectors_url'      => array( __CLASS__, 'connectors_url' ),
 				'suite'               => array( __CLASS__, 'suite_manifest' ),
 				'accent'              => '#f0b56a',
 				'strings'             => self::strings(),
@@ -124,6 +131,80 @@ class PKITS_SP_Support_Copilot_Boot {
 
 		add_filter( 'pkits_sp_admin_submenu_pages', array( __CLASS__, 'add_submenu_page' ) );
 		add_action( 'admin_post_pkits_sp_save_copilot_settings', array( __CLASS__, 'handle_save' ) );
+	}
+
+	/**
+	 * Local answering on the site's own AI: one reply from the WordPress core AI
+	 * Client (Settings > Connectors), at the customer's own cost. The module
+	 * supplies only this plugin's documentation and the administrator's question;
+	 * nothing here reads Freemius, a token, a licence or any of this plugin's
+	 * data, and it uses no AI code of this plugin's own, so it is the same in
+	 * every build. The house standard (1 Oct 2026): the customer's AI answers
+	 * wherever one is connected; the support service answers only where none is.
+	 *
+	 * @since 1.56.0
+	 * @param  string $system System prompt.
+	 * @param  string $user   User prompt.
+	 * @param  array  $opts   max_tokens.
+	 * @return string|\WP_Error
+	 */
+	public static function local_ai( $system, $user, array $opts = array() ) {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			return new \WP_Error( 'pkits_sp_copilot_unavailable', __( 'The WordPress AI Client is not available on this site.', 'publisherkits-socialpromoter' ) );
+		}
+		$max_tokens = isset( $opts['max_tokens'] ) ? (int) $opts['max_tokens'] : 1400;
+		$system     = (string) $system;
+		try {
+			// A combined prompt is the baseline every provider honours; a separate
+			// system instruction is preferred where the client supports it. The
+			// builder resolves methods via __call, so it is probed by calling inside
+			// try/catch - method_exists() reports false for magic methods.
+			$builder = wp_ai_client_prompt( '' === $system ? $user : $system . "\n\n" . $user )->using_max_tokens( $max_tokens );
+			if ( '' !== $system ) {
+				try {
+					$b2 = wp_ai_client_prompt( $user )->using_max_tokens( $max_tokens )->using_system_instruction( $system );
+					if ( is_object( $b2 ) ) {
+						$builder = $b2;
+					}
+				} catch ( \Throwable $e ) {
+					unset( $e );
+				}
+			}
+			$text = $builder->generate_text();
+			return is_wp_error( $text ) ? $text : (string) $text;
+		} catch ( \Throwable $e ) {
+			return new \WP_Error( 'pkits_sp_copilot_failed', __( 'The site AI provider could not produce a reply.', 'publisherkits-socialpromoter' ) );
+		}
+	}
+
+	/**
+	 * Whether the WordPress core AI Client has a provider that can generate text
+	 * right now. The client ships with WordPress 7.0; on older sites this is false
+	 * and the support service answers.
+	 *
+	 * @since 1.56.0
+	 * @return bool
+	 */
+	public static function local_ai_available() {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			return false;
+		}
+		try {
+			return (bool) wp_ai_client_prompt( 'test' )->is_supported_for_text_generation();
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
+	 * Where an administrator connects an AI provider: Settings > Connectors from
+	 * WordPress 7.0, the general Settings screen before it.
+	 *
+	 * @since 1.56.0
+	 * @return string
+	 */
+	public static function connectors_url() {
+		return admin_url( function_exists( 'wp_get_connectors' ) ? 'options-connectors.php' : 'options-general.php' );
 	}
 
 	/**
