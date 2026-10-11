@@ -381,6 +381,45 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
     }
 
     /**
+     * Make sure the account holds a live access token, renewing it if not.
+     *
+     * LinkedIn access tokens last ~60 days. Until 1.57.0 this said the plugin
+     * could not renew them because the client secret lives on the relay, and
+     * so it only reported expiry. That was never a hard limit - the relay holds
+     * the secret and can do the exchange - and it cost HRZone and WWP months of
+     * failed posts with a valid refresh token in the database. Renewal now
+     * normally happens days ahead (PKITS_SP_LinkedIn_Tokens, daily); this is
+     * the last-chance path for a send that finds the token already expired.
+     *
+     * Returns the account unchanged when no expiry is recorded (older
+     * connections are never falsely flagged), the renewed account when renewal
+     * succeeds, or a WP_Error when the token is expired and renewal failed.
+     *
+     * @param array $account Account data.
+     * @return array|WP_Error
+     */
+    private static function ensure_live_token( array $account ) {
+        if ( empty( $account['expires_at'] ) ) {
+            return $account;
+        }
+        $expires = strtotime( $account['expires_at'] . ' UTC' );
+        if ( !$expires || $expires > time() + PKITS_SP_LinkedIn_Tokens::SEND_TIME_MARGIN ) {
+            return $account;
+        }
+        PKITS_SP_Poster::stage( 'linkedin_renew_token' );
+        $renewed = PKITS_SP_LinkedIn_Tokens::renew_for_account( $account );
+        if ( is_array( $renewed ) && !empty( $renewed['access_token'] ) ) {
+            return $renewed;
+        }
+        if ( $expires > time() ) {
+            // Inside the margin but not yet expired: the old token still works.
+            return $account;
+        }
+        $why = ( is_wp_error( $renewed ) ? ' Automatic renewal failed: ' . $renewed->get_error_message() : '' );
+        return new WP_Error('li_token_expired', 'LinkedIn connection has expired. Please reconnect the account on the Accounts screen.' . $why);
+    }
+
+    /**
      * Post a share to LinkedIn (personal profile or company page).
      *
      * @param array       $account    Account data (with decrypted access_token and urn).
@@ -389,30 +428,6 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
      * @param array|null  $image_data Optional image data from PKITS_SP_Image_Handler.
      * @return array|WP_Error Array with 'platform_post_id', or WP_Error.
      */
-    /**
-     * Return a clear "reconnect" error when the stored access token has expired.
-     *
-     * LinkedIn access tokens last ~60 days. They are issued through the shared
-     * PublisherKits relay app, whose client secret this plugin does not hold, so
-     * the plugin cannot silently exchange the refresh token itself — the best it
-     * can do is detect expiry and tell the user to reconnect, instead of failing
-     * every call with an opaque 401. Returns null when no expiry is recorded (so
-     * older connections without an expiry are never falsely flagged).
-     *
-     * @param array $account Account data.
-     * @return WP_Error|null
-     */
-    private static function expiry_error( array $account ) {
-        if ( empty( $account['expires_at'] ) ) {
-            return null;
-        }
-        $expires = strtotime( $account['expires_at'] . ' UTC' );
-        if ( $expires && $expires <= time() ) {
-            return new WP_Error('li_token_expired', 'LinkedIn connection has expired. Please reconnect the account on the Accounts screen.');
-        }
-        return null;
-    }
-
     public function post(
         array $account,
         $text,
@@ -423,15 +438,16 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
         if ( empty( $account['urn'] ) || empty( $account['access_token'] ) ) {
             return new WP_Error('li_missing_account', 'Missing LinkedIn account URN or access token.');
         }
-        $expired = self::expiry_error( $account );
-        if ( $expired ) {
-            return $expired;
+        $account = self::ensure_live_token( $account );
+        if ( is_wp_error( $account ) ) {
+            return $account;
         }
         $image_error = '';
         $image_urn = '';
         // Image upload takes priority. If it fails, publish the text/link post
         // rather than failing the whole queue item.
         if ( !empty( $image_data ) ) {
+            PKITS_SP_Poster::stage( 'linkedin_upload_image' );
             $asset_urn = $this->upload_image( $account, $image_data );
             PKITS_SP_Image_Handler::cleanup_temp( $image_data );
             if ( is_wp_error( $asset_urn ) ) {
@@ -459,6 +475,10 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
                 ),
             );
         }
+        // From here LinkedIn may publish the post, so a worker killed now
+        // leaves it unknown whether it went out. The reaper reads this marker
+        // and will not auto-retry (a duplicate public post is the worse error).
+        PKITS_SP_Poster::stage( 'linkedin_create_post' );
         $response = wp_remote_post( self::REST_BASE . 'posts', array(
             'headers' => $this->get_rest_headers( $account['access_token'], true ),
             'body'    => wp_json_encode( $payload ),

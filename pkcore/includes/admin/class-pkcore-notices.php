@@ -76,6 +76,24 @@ if ( ! class_exists( 'PKCORE_Notices' ) ) {
 		}
 
 		/**
+		 * Whether the current admin screen is one this notice may appear on.
+		 *
+		 * Only the PublisherKits menu's own pages and the Plugins screen (where
+		 * the operator has just activated the plugin) - never the dashboard or
+		 * other plugins' screens (WordPress.org Guideline 11: notices limited in
+		 * scope). Every PublisherKits page sits under the 'publisherkits' menu,
+		 * so its screen id contains 'publisherkits'.
+		 *
+		 * @since 0.9.23
+		 * @return bool
+		 */
+		public static function on_own_screen() {
+			$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+			$id     = $screen ? (string) $screen->id : '';
+			return 'plugins' === $id || false !== strpos( $id, 'publisherkits' );
+		}
+
+		/**
 		 * Whether the profile holds any answer at all.
 		 *
 		 * @return bool
@@ -108,7 +126,7 @@ if ( ! class_exists( 'PKCORE_Notices' ) ) {
 		 * @return void
 		 */
 		public static function maybe_render() {
-			if ( ! current_user_can( 'manage_options' ) ) {
+			if ( ! current_user_can( 'manage_options' ) || ! self::on_own_screen() ) {
 				return;
 			}
 

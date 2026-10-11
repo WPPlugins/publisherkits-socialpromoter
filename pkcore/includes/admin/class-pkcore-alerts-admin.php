@@ -324,7 +324,7 @@ if ( ! class_exists( 'PKCORE_Alerts_Admin' ) ) {
 
 			// A unique code per test so the cool-down never suppresses one,
 			// and so tests are distinguishable from real signals in the log.
-			$id = pk_signal_alert(
+			$id = pkcore_signal_alert(
 				array(
 					'code'     => 'pkcore.test_alert_' . gmdate( 'YmdHis' ),
 					'group'    => 'pkcore_test_alert_' . gmdate( 'YmdHis' ),

@@ -146,6 +146,22 @@ if ( empty( $pending ) ) {
         echo esc_html( ucfirst( $item->status ) );
         ?>
 						</span>
+						<?php 
+        if ( 'sending' === $item->status || !empty( $item->attempts ) ) {
+            ?>
+							<br /><span style="font-size:11px;color:#5a6a7a;">
+								<?php 
+            printf( 
+                /* translators: 1: attempt number, 2: stage slug. */
+                esc_html__( 'Attempt %1$d, last step: %2$s', 'publisherkits-socialpromoter' ),
+                (int) ($item->attempts ?? 0),
+                esc_html( ( '' !== (string) ($item->send_stage ?? '') ? (string) $item->send_stage : '-' ) )
+             );
+            ?>
+							</span>
+						<?php 
+        }
+        ?>
 					</td>
 					<td>
 						<?php 

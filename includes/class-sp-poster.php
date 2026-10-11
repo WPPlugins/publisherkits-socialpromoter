@@ -16,6 +16,47 @@ if ( !defined( 'ABSPATH' ) ) {
  */
 class PKITS_SP_Poster {
     /**
+     * Queue row currently being sent by this request, so a connector can
+     * mark finer-grained stages (see stage()) without knowing the queue.
+     *
+     * @var int
+     */
+    private static $current_id = 0;
+
+    /**
+     * Stages at which the platform may ALREADY have published the post.
+     *
+     * A worker killed at one of these stages leaves it unknown whether the
+     * post went out, so the reaper does not retry it automatically: a retry
+     * there risks a duplicate public post, and that is worse than a missed
+     * one the editor can see and resend. Every other stage is before any
+     * publishing call, so a retry is safe. Filterable via
+     * 'pkits_sp_reaper_retry_inflight' (PKITS_SP_Reliability).
+     *
+     * @var string[]
+     */
+    const PUBLISH_INFLIGHT_STAGES = array('platform_call', 'linkedin_create_post');
+
+    /**
+     * Mark the stage the current send has reached. No-op outside a send.
+     *
+     * Called before each network call so that a row whose worker dies shows
+     * where it died. Connectors call this for sub-steps (LinkedIn: image
+     * upload vs creating the post), which is what lets the reaper tell a
+     * safe retry from a possible duplicate.
+     *
+     * @param string $stage Stage slug.
+     * @return void
+     */
+    public static function stage( $stage ) {
+        if ( self::$current_id < 1 ) {
+            return;
+        }
+        $queue = new PKITS_SP_Queue();
+        $queue->set_stage( self::$current_id, $stage );
+    }
+
+    /**
      * Execute a queue item: post to the platform and update the record.
      *
      * @param object $item Queue row object from the database.
@@ -121,10 +162,32 @@ class PKITS_SP_Poster {
 
     public function execute( $item ) {
         $queue = new PKITS_SP_Queue();
-        // Mark as sending to prevent duplicate execution.
-        $queue->update( $item->id, array(
-            'status' => 'sending',
-        ) );
+        // Claim the row. fire_post() has already claimed it (status is
+        // 'sending'); the synchronous Post Now paths hand over a fresh
+        // 'pending' row and claim it here. Either way the claim goes through
+        // claim_for_sending(), which counts the attempt and stamps claimed_at
+        // so the reaper can recover the row if this worker is killed. If the
+        // claim is lost, another worker already has the row: sending it here
+        // as well would post it twice.
+        if ( 'pending' === (string) $item->status && !$queue->claim_for_sending( (int) $item->id ) ) {
+            return false;
+        }
+        self::$current_id = (int) $item->id;
+        $result = $this->send_claimed( $item, $queue );
+        self::$current_id = 0;
+        return $result;
+    }
+
+    /**
+     * Send a row that this worker has claimed. Split from execute() so the
+     * current-row marker is cleared on every return path.
+     *
+     * @param object         $item  Queue row.
+     * @param PKITS_SP_Queue $queue Queue.
+     * @return bool
+     */
+    private function send_claimed( $item, PKITS_SP_Queue $queue ) {
+        self::stage( 'account' );
         $account = PKITS_SP_Accounts::get( $item->account_id );
         if ( empty( $account ) ) {
             $queue->update( $item->id, array(
@@ -136,12 +199,14 @@ class PKITS_SP_Poster {
         }
         // Compose the final copy (UTM-tagged link plus hashtags) via the shared
         // composer so previews and live posts read identically.
+        self::stage( 'compose' );
         $image_data = null;
         $composed = self::compose_copy( $item );
         $copy_text = $composed['copy'];
         $post_url = $composed['post_url'];
         // Fetch image data if image_url is set on the queue item.
         if ( !empty( $item->image_url ) ) {
+            self::stage( 'image_fetch' );
             // Check if image_url is a local media library attachment.
             $attachment_id = attachment_url_to_postid( $item->image_url );
             if ( $attachment_id ) {
@@ -163,12 +228,16 @@ class PKITS_SP_Poster {
             return false;
         }
         // Execute the post via registry - no platform-specific switch needed.
+        // 'platform_call' is the generic in-flight marker; a connector may
+        // overwrite it with finer stages of its own.
+        self::stage( 'platform_call' );
         $result = $connector->post(
             $account,
             $copy_text,
             $post_url,
             $image_data
         );
+        self::stage( 'recording' );
         if ( is_wp_error( $result ) ) {
             $queue->update( $item->id, array(
                 'status'        => 'failed',

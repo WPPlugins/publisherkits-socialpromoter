@@ -86,7 +86,7 @@ if ( ! class_exists( 'PKCORE_Consumers' ) ) {
 					'file'     => 'publisherkits-excerptbuilder/publisherkits-excerptbuilder.php',
 					'url'      => 'https://publisherkits.com/excerptbuilder',
 					'blurb'    => __( 'Writes excerpts aimed at the readers you describe, for the goal you set.', 'publisherkits-socialpromoter' ),
-					'consumes' => array( 'description', 'site_type', 'audience_readers', 'primary_goal', 'highest_value_audience' ),
+					'consumes' => array( 'description', 'site_type', 'audience_readers', 'primary_goal', 'highest_value_audience', 'keywords' ),
 					'planned'  => array( 'editorial_rules', 'exclusions', 'topics_declared', 'sector' ),				),
 				'emailbuilder'            => array(
 					'label'    => __( 'EmailBuilder', 'publisherkits-socialpromoter' ),

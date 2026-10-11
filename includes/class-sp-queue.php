@@ -23,6 +23,53 @@ class PKITS_SP_Queue {
     const CRON_HOOK = 'pkits_sp_fire_post';
 
     /**
+     * Error text the stuck-send reaper writes when a row ran out of attempts.
+     *
+     * These three strings are CONTRACTS, not copy. The connection-health
+     * evaluation and the Platforms badge exclude rows carrying them, because
+     * a PHP worker killed mid-send says nothing about whether the account's
+     * credentials work - counting them would report a healthy LinkedIn page
+     * as broken. Change a string here and that exclusion changes with it,
+     * because both read these constants.
+     *
+     * @var string
+     */
+    const ERROR_INTERRUPTED = 'Send interrupted (worker stopped mid-send)';
+
+    /**
+     * Error text for a row that was stuck in 'sending' past its useful life.
+     *
+     * @var string
+     */
+    const ERROR_EXPIRED_SENDING = 'Expired: was stuck in sending';
+
+    /**
+     * Error text for a 'pending' row whose fire event never ran in time.
+     *
+     * @var string
+     */
+    const ERROR_EXPIRED_PENDING = 'Expired: never sent within 24 hours of its scheduled time';
+
+    /**
+     * SQL predicate that excludes reaper-written failures, for queries that
+     * judge whether an ACCOUNT works.
+     *
+     * Built from the constants above so the two cannot drift. Returned as a
+     * literal fragment (no user input reaches it) for use inside a WHERE.
+     *
+     * @param string $alias Optional table alias, e.g. 'q'.
+     * @return string
+     */
+    public static function not_reaper_failure_sql( $alias = '' ) {
+        $col = (( '' !== $alias ? $alias . '.' : '' )) . 'error_message';
+        $out = array();
+        foreach ( array(self::ERROR_INTERRUPTED, self::ERROR_EXPIRED_SENDING, self::ERROR_EXPIRED_PENDING) as $prefix ) {
+            $out[] = "COALESCE( {$col}, '' ) NOT LIKE '" . esc_sql( $prefix ) . "%'";
+        }
+        return '( ' . implode( ' AND ', $out ) . ' )';
+    }
+
+    /**
      * Insert a new item into the queue.
      *
      * @param array $data {
@@ -89,7 +136,8 @@ class PKITS_SP_Queue {
             'status',
             'platform_post_id',
             'error_message',
-            'sent_at'
+            'sent_at',
+            'send_stage'
         );
         $update = array();
         $formats = array();
@@ -182,7 +230,39 @@ class PKITS_SP_Queue {
     }
 
     /**
+     * Record the step a send has reached, BEFORE the step runs.
+     *
+     * Written ahead of each network call, so a worker killed mid-call leaves
+     * the row naming the call that never returned. Cheap (one indexed
+     * UPDATE) and never fatal: a failed write here must not stop the send.
+     *
+     * @param int    $id    Queue item ID.
+     * @param string $stage Short stage slug, e.g. 'platform_call'.
+     * @return void
+     */
+    public function set_stage( $id, $stage ) {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->update(
+            $wpdb->prefix . 'pkits_sp_queue',
+            array(
+                'send_stage' => substr( sanitize_key( $stage ), 0, 40 ),
+            ),
+            array(
+                'id' => absint( $id ),
+            ),
+            array('%s'),
+            array('%d')
+        );
+    }
+
+    /**
      * Get upcoming pending queue items for the queue admin page.
+     *
+     * Includes rows currently 'sending'. Before 1.57.0 this listed only
+     * 'pending', and 'sending' appeared on no screen at all - which is how
+     * 1,289 rows on one site sat in 'sending' for months unseen: the Activity
+     * screen showed neither "scheduled" nor "sent" for them.
      *
      * @param int $limit  Max items to return.
      * @param int $offset Pagination offset.
@@ -191,7 +271,7 @@ class PKITS_SP_Queue {
     public function get_upcoming( $limit = 50, $offset = 0 ) {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        return $wpdb->get_results( $wpdb->prepare( "SELECT q.*, p.post_title FROM {$wpdb->prefix}pkits_sp_queue q\n\t\t\t\tLEFT JOIN {$wpdb->posts} p ON q.post_id = p.ID\n\t\t\t\tWHERE q.status = 'pending'\n\t\t\t\tORDER BY q.scheduled_at ASC\n\t\t\t\tLIMIT %d OFFSET %d", absint( $limit ), absint( $offset ) ) );
+        return $wpdb->get_results( $wpdb->prepare( "SELECT q.*, p.post_title FROM {$wpdb->prefix}pkits_sp_queue q\n\t\t\t\tLEFT JOIN {$wpdb->posts} p ON q.post_id = p.ID\n\t\t\t\tWHERE q.status IN ('pending', 'sending')\n\t\t\t\tAND q.platform <> 'assisted'\n\t\t\t\tORDER BY q.scheduled_at ASC\n\t\t\t\tLIMIT %d OFFSET %d", absint( $limit ), absint( $offset ) ) );
     }
 
     /**
@@ -248,13 +328,19 @@ class PKITS_SP_Queue {
      * 'pending', so exactly one caller can win the claim. Returns true only for
      * that caller; a row already sending/sent/cancelled affects 0 rows.
      *
+     * The claim also counts the attempt and timestamps it. Those two columns
+     * are what let PKITS_SP_Reliability::reap() recover a row whose worker was
+     * killed after this point: without claimed_at a stuck row is
+     * indistinguishable from one being sent right now, and without attempts a
+     * row that kills its worker every time would be retried for ever.
+     *
      * @param int $id Queue item ID.
      * @return bool True if this call claimed the item.
      */
     public function claim_for_sending( $id ) {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $affected = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}pkits_sp_queue SET status = 'sending' WHERE id = %d AND status = 'pending'", absint( $id ) ) );
+        $affected = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}pkits_sp_queue SET status = 'sending', attempts = attempts + 1, claimed_at = UTC_TIMESTAMP(), send_stage = 'claimed' WHERE id = %d AND status = 'pending'", absint( $id ) ) );
         return 1 === (int) $affected;
     }
 
@@ -358,8 +444,11 @@ class PKITS_SP_Queue {
     public static function last_attempt_by_account() {
         global $wpdb;
         $table = $wpdb->prefix . 'pkits_sp_queue';
-        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $rows = $wpdb->get_results( "SELECT q.platform, q.account_id, q.status, q.error_message, q.sent_at, q.scheduled_at\n\t\t\t   FROM {$table} q\n\t\t\t   JOIN (\n\t\t\t         SELECT platform, account_id, MAX(id) AS max_id\n\t\t\t           FROM {$table}\n\t\t\t          WHERE status IN ( 'sent', 'failed' )\n\t\t\t          GROUP BY platform, account_id\n\t\t\t        ) latest\n\t\t\t     ON latest.max_id = q.id", ARRAY_A );
+        // Reaper-written failures say a PHP worker died, not that the account
+        // is broken, so they are not evidence about the connection either way.
+        $not_reaper = self::not_reaper_failure_sql();
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted table name and a constant-built predicate.
+        $rows = $wpdb->get_results( "SELECT q.platform, q.account_id, q.status, q.error_message, q.sent_at, q.scheduled_at\n\t\t\t   FROM {$table} q\n\t\t\t   JOIN (\n\t\t\t         SELECT platform, account_id, MAX(id) AS max_id\n\t\t\t           FROM {$table}\n\t\t\t          WHERE status IN ( 'sent', 'failed' )\n\t\t\t            AND {$not_reaper}\n\t\t\t          GROUP BY platform, account_id\n\t\t\t        ) latest\n\t\t\t     ON latest.max_id = q.id", ARRAY_A );
         // phpcs:enable
         $out = array();
         foreach ( (array) $rows as $row ) {

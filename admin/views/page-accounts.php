@@ -331,6 +331,12 @@ foreach ( $connectors as $slug => $connector ) {
     ?>
 
 						<?php 
+    if ( 'linkedin' === $slug && !empty( $connected ) ) {
+        PKITS_SP_LinkedIn_Tokens::render_status_block();
+    }
+    ?>
+
+						<?php 
     if ( !empty( $accounts ) ) {
         ?>
 							<?php 

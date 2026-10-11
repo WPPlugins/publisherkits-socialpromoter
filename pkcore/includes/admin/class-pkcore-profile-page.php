@@ -85,6 +85,44 @@ if ( ! class_exists( 'PKCORE_Profile_Page' ) ) {
 		}
 
 		/**
+		 * The submitted answers to the given questions, and nothing else from
+		 * the request.
+		 *
+		 * Reads only each question's own field, its "<key>__present" marker
+		 * (checkbox groups) and any key a wizard question also captures - never
+		 * the whole $_POST. Values are unslashed and sanitised here as plain
+		 * text (newlines kept); PKCORE_Profile::set_many(), or a contributing
+		 * plugin's own storage, then applies each key's specific rule.
+		 *
+		 * Callers verify the nonce and capability first.
+		 *
+		 * @param array $questions Question key => spec.
+		 * @return array Field name => sanitised value.
+		 */
+		public static function posted_answers( $questions ) {
+			$names = array();
+			foreach ( $questions as $key => $spec ) {
+				$names[] = $key;
+				$names[] = $key . '__present';
+				if ( ! empty( $spec['wizard_captures'] ) ) {
+					foreach ( (array) $spec['wizard_captures'] as $extra ) {
+						$names[] = $extra;
+					}
+				}
+			}
+
+			$out = array();
+			foreach ( array_unique( $names ) as $name ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- callers verify the nonce first (see docblock).
+				if ( isset( $_POST[ $name ] ) ) {
+					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- as above.
+					$out[ $name ] = map_deep( wp_unslash( $_POST[ $name ] ), 'sanitize_textarea_field' );
+				}
+			}
+			return $out;
+		}
+
+		/**
 		 * Persist a submitted Site Profile form.
 		 *
 		 * @return void
@@ -95,10 +133,10 @@ if ( ! class_exists( 'PKCORE_Profile_Page' ) ) {
 			}
 			check_admin_referer( self::NONCE );
 
-			$tier = isset( $_POST['pkcore_tier'] ) && 'wizard' === $_POST['pkcore_tier'] ? 'wizard' : 'full';
+			$tier = isset( $_POST['pkcore_tier'] ) && 'wizard' === sanitize_key( wp_unslash( $_POST['pkcore_tier'] ) ) ? 'wizard' : 'full';
 
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Each value is sanitised per key in PKCORE_Profile::set_many().
-			$raw = wp_unslash( $_POST );
+			$questions = class_exists( 'PKCORE_Questions' ) ? array_merge( PKCORE_Questions::core(), PKCORE_Questions::contributed() ) : array();
+			$raw       = self::posted_answers( $questions );
 
 			$values = self::collect_all( $raw, $tier );
 			if ( ! empty( $values ) ) {
@@ -187,7 +225,9 @@ if ( ! class_exists( 'PKCORE_Profile_Page' ) ) {
 			echo '<h1>' . esc_html__( 'Site Profile', 'publisherkits-socialpromoter' ) . '</h1>';
 			echo '<p class="pkcore-intro">' . esc_html__( 'One shared description of this publication. Fill it in once and every PublisherKits plugin reads it. Each question shows which of your installed plugins actually uses the answer.', 'publisherkits-socialpromoter' ) . '</p>';
 
-			if ( isset( $_GET['pkcore-notice'] ) && 'saved' === $_GET['pkcore-notice'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only flag set by our own save redirect.
+			$notice = isset( $_GET['pkcore-notice'] ) ? sanitize_key( wp_unslash( $_GET['pkcore-notice'] ) ) : '';
+			if ( 'saved' === $notice ) {
 				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Site Profile saved.', 'publisherkits-socialpromoter' ) . '</p></div>';
 			}
 

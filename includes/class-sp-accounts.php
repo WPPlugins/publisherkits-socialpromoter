@@ -258,6 +258,41 @@ class PKITS_SP_Accounts {
 	}
 
 	/**
+	 * Merge fields into one stored account without replacing the record.
+	 *
+	 * save() replaces the whole record, which is right for a reconnect and
+	 * wrong for a token renewal: renewal must keep the posting flag, the
+	 * disconnected marker and everything else the owner set. Sensitive
+	 * fields in $fields are encrypted exactly as save() encrypts them; a
+	 * field given as null is removed.
+	 *
+	 * @param string $storage_id Storage key (platform_accountid).
+	 * @param array  $fields     Fields to set (null value = remove).
+	 * @return bool True if the account exists and the option was written.
+	 */
+	public static function update_fields( $storage_id, array $fields ) {
+		$raw = get_option( self::ACCOUNTS_KEY, array() );
+		if ( ! is_array( $raw ) || ! isset( $raw[ $storage_id ] ) || ! is_array( $raw[ $storage_id ] ) ) {
+			return false;
+		}
+		$set    = array_filter(
+			$fields,
+			static function ( $v ) {
+				return null !== $v;
+			}
+		);
+		$remove = array_keys( array_diff_key( $fields, $set ) );
+
+		$record = array_merge( $raw[ $storage_id ], self::encrypt_account( $set ) );
+		foreach ( $remove as $key ) {
+			unset( $record[ $key ] );
+		}
+		$raw[ $storage_id ] = $record;
+		update_option( self::ACCOUNTS_KEY, $raw, false );
+		return true;
+	}
+
+	/**
 	 * Delete a connected account.
 	 *
 	 * @param string $storage_id The storage key (platform_accountid).

@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.56.0
+ * Version:     1.57.0
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -12,7 +12,7 @@
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: publisherkits-socialpromoter
  * Domain Path: /languages
- * Requires at least: 6.0
+ * Requires at least: 6.2
  * Requires PHP: 7.4
  *
  * Freemius strips the following premium-only files from the free WordPress.org
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.56.0' );
+    define( 'PKITS_SP_VERSION', '1.57.0' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -130,6 +130,14 @@ require_once PKITS_SP_DIR . 'includes/class-sp-metabox.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-admin.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-image-handler.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-nudge.php';
+// Send reliability (1.57.0) - free in both builds: the stuck-send reaper, the
+// WP-Cron watchdog, the alert digest, and LinkedIn token renewal.
+require_once PKITS_SP_DIR . 'includes/class-sp-linkedin-tokens.php';
+require_once PKITS_SP_DIR . 'includes/class-sp-reliability.php';
+PKITS_SP_LinkedIn_Tokens::register();
+PKITS_SP_Reliability::register();
+register_deactivation_hook( __FILE__, array('PKITS_SP_Reliability', 'unschedule') );
+register_deactivation_hook( __FILE__, array('PKITS_SP_LinkedIn_Tokens', 'unschedule') );
 /*
  * Support Copilot (the Help button and its Support screen). Ships in BOTH builds
  * and is deliberately required HERE, at file scope, above the paid-edition block:
@@ -201,6 +209,10 @@ function pkits_sp_uninstall_cleanup() {
     wp_unschedule_hook( 'pkits_sp_automation_tick' );
     wp_unschedule_hook( 'pkits_sp_run_boost' );
     wp_unschedule_hook( 'pkits_sp_refresh_stats' );
+    wp_unschedule_hook( 'pkits_sp_reap_stuck_sends' );
+    wp_unschedule_hook( 'pkits_sp_alert_check' );
+    wp_unschedule_hook( 'pkits_sp_linkedin_renew' );
+    wp_unschedule_hook( 'pkits_sp_connection_health_check' );
     $pkits_sp_settings = get_option( 'pkits_sp_settings', array() );
     $pkits_sp_settings = ( is_array( $pkits_sp_settings ) ? $pkits_sp_settings : array() );
     // Respect the user's retention choice. Default OFF: preserve everything.
@@ -235,7 +247,12 @@ function pkits_sp_uninstall_cleanup() {
         'pkits_sp_ai_key_migration_v2',
         'pkits_sp_ai_key_migration_v3',
         'pkits_sp_assisted_destinations',
-        'pkits_sp_assisted_dismissed'
+        'pkits_sp_assisted_dismissed',
+        'pkits_sp_cron_heartbeat',
+        'pkits_sp_reaper_log',
+        'pkits_sp_alert_state',
+        'pkits_sp_linkedin_renew_last',
+        'pkits_sp_connection_incidents'
     );
     foreach ( $pkits_sp_options as $pkits_sp_option ) {
         delete_option( $pkits_sp_option );

@@ -466,23 +466,23 @@ if ( ! class_exists( 'PKCORE_Admin' ) ) {
 			}
 			check_admin_referer( 'pkcore_save_profile' );
 
-			// phpcs:disable WordPress.Security.ValidatedSanitizedInput -- Each value is sanitised in PKCORE_Profile::set_many() per key.
+			// Sanitised on the way in; PKCORE_Profile::set_many() then applies each
+			// key's own rule (sanitize_key, list splitting) on top.
 			PKCORE_Profile::set_many(
 				array(
-					'sector'      => isset( $_POST['sector'] ) ? wp_unslash( $_POST['sector'] ) : '',
-					'audience'    => isset( $_POST['audience'] ) ? wp_unslash( $_POST['audience'] ) : '',
-					'description' => isset( $_POST['description'] ) ? wp_unslash( $_POST['description'] ) : '',
-					'keywords'    => isset( $_POST['keywords'] ) ? wp_unslash( $_POST['keywords'] ) : '',
-					'channels'    => isset( $_POST['channels'] ) ? wp_unslash( (array) $_POST['channels'] ) : array(),
-					'goals'       => isset( $_POST['goals'] ) ? wp_unslash( (array) $_POST['goals'] ) : array(),
-					'context'     => isset( $_POST['context'] ) ? wp_unslash( $_POST['context'] ) : '',
+					'sector'      => isset( $_POST['sector'] ) ? sanitize_text_field( wp_unslash( $_POST['sector'] ) ) : '',
+					'audience'    => isset( $_POST['audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['audience'] ) ) : '',
+					'description' => isset( $_POST['description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['description'] ) ) : '',
+					'keywords'    => isset( $_POST['keywords'] ) ? sanitize_textarea_field( wp_unslash( $_POST['keywords'] ) ) : '',
+					'channels'    => isset( $_POST['channels'] ) ? array_map( 'sanitize_text_field', wp_unslash( (array) $_POST['channels'] ) ) : array(),
+					'goals'       => isset( $_POST['goals'] ) ? array_map( 'sanitize_text_field', wp_unslash( (array) $_POST['goals'] ) ) : array(),
+					'context'     => isset( $_POST['context'] ) ? sanitize_textarea_field( wp_unslash( $_POST['context'] ) ) : '',
 					'house_style' => array(
-						'language'   => isset( $_POST['house_language'] ) ? wp_unslash( $_POST['house_language'] ) : '',
-						'tone_notes' => isset( $_POST['house_tone_notes'] ) ? wp_unslash( $_POST['house_tone_notes'] ) : '',
+						'language'   => isset( $_POST['house_language'] ) ? sanitize_text_field( wp_unslash( $_POST['house_language'] ) ) : '',
+						'tone_notes' => isset( $_POST['house_tone_notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['house_tone_notes'] ) ) : '',
 					),
 				)
 			);
-			// phpcs:enable
 
 			self::redirect_back( self::PROFILE_SLUG, 'saved' );
 		}

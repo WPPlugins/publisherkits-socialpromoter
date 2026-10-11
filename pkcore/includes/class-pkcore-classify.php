@@ -120,14 +120,11 @@ if ( ! class_exists( 'PKCORE_Classify' ) ) {
 			$object_type = self::object_type( $args );
 
 			global $wpdb;
-			$table        = PKCORE_Schema::table_classifications();
-			$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-			$params       = array_merge( array( $object_type ), $ids );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core-owned table name; placeholder list built from count; values prepared.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core-owned table; identifier bound with %i, every value prepared.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT object_id, topics, method, content_type, pack_revision, classified_at FROM {$table} WHERE object_type = %s AND object_id IN ( {$placeholders} )",
-					$params
+					'SELECT object_id, topics, method, content_type, pack_revision, classified_at FROM %i WHERE object_type = %s AND object_id IN ( ' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+					array_merge( array( PKCORE_Schema::table_classifications(), $object_type ), $ids )
 				),
 				ARRAY_A
 			);
@@ -372,29 +369,45 @@ if ( ! class_exists( 'PKCORE_Classify' ) ) {
 				if ( '0000-00-00 00:00:00' === $published ) {
 					$published = '';
 				}
-				// prepare() cannot emit SQL NULL through %s, so the
-				// published_at placeholder is branched.
-				$published_sql = '' === $published ? 'NULL' : '%s';
-				$params        = array(
-					$object_type,
-					(int) $id,
-					wp_json_encode( array_values( (array) $row['topics'] ) ),
-					(string) $row['method'],
-					$revision,
-				);
-				if ( '' !== $published ) {
-					$params[] = $published;
+				$topics = wp_json_encode( array_values( (array) $row['topics'] ) );
+				$method = (string) $row['method'];
+				// prepare() cannot emit SQL NULL through %s, so a missing
+				// published_at is its own statement rather than an
+				// interpolated placeholder.
+				if ( '' === $published ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core-owned table; identifier bound with %i, values prepared.
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (object_type, object_id, topics, method, content_type, pack_revision, published_at, classified_at)
+							 VALUES (%s, %d, %s, %s, NULL, %d, NULL, %s)
+							 ON DUPLICATE KEY UPDATE topics = VALUES(topics), method = VALUES(method), pack_revision = VALUES(pack_revision), published_at = VALUES(published_at), classified_at = VALUES(classified_at)',
+							$table,
+							$object_type,
+							(int) $id,
+							$topics,
+							$method,
+							$revision,
+							$now
+						)
+					);
+				} else {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core-owned table; identifier bound with %i, values prepared.
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (object_type, object_id, topics, method, content_type, pack_revision, published_at, classified_at)
+							 VALUES (%s, %d, %s, %s, NULL, %d, %s, %s)
+							 ON DUPLICATE KEY UPDATE topics = VALUES(topics), method = VALUES(method), pack_revision = VALUES(pack_revision), published_at = VALUES(published_at), classified_at = VALUES(classified_at)',
+							$table,
+							$object_type,
+							(int) $id,
+							$topics,
+							$method,
+							$revision,
+							$published,
+							$now
+						)
+					);
 				}
-				$params[] = $now;
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core-owned table; values prepared.
-				$wpdb->query(
-					$wpdb->prepare(
-						"INSERT INTO {$table} (object_type, object_id, topics, method, content_type, pack_revision, published_at, classified_at)
-						 VALUES (%s, %d, %s, %s, NULL, %d, {$published_sql}, %s)
-						 ON DUPLICATE KEY UPDATE topics = VALUES(topics), method = VALUES(method), pack_revision = VALUES(pack_revision), published_at = VALUES(published_at), classified_at = VALUES(classified_at)",
-						$params
-					)
-				);
 				$stored[] = (int) $id;
 			}
 

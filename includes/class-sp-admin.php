@@ -1290,6 +1290,11 @@ class PKITS_SP_Admin {
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
         $settings['delete_data_on_uninstall'] = ( isset( $_POST['delete_data_on_uninstall'] ) ? 1 : 0 );
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+        // Alert recipients (1.57.0). Stored as the cleaned list, one address per
+        // line; empty means "the site admin email". Read by
+        // PKITS_SP_Reliability::recipients().
+        $alert_raw = ( isset( $_POST['alert_recipients'] ) ? sanitize_textarea_field( wp_unslash( $_POST['alert_recipients'] ) ) : '' );
+        $settings['alert_recipients'] = implode( "\n", PKITS_SP_Reliability::parse_recipients( $alert_raw ) );
         // Publication context (brand voice) - since the PK Core adoption this
         // is the shared Site Profile's context. Writing it to core is the whole
         // job: PKCORE_Mirror hooks pkcore_profile_updated and projects the value

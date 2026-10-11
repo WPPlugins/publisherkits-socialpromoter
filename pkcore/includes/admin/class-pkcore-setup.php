@@ -335,8 +335,7 @@ if ( ! class_exists( 'PKCORE_Setup' ) ) {
 				exit;
 			}
 
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Each value is sanitised per key in PKCORE_Profile::set_many().
-			$raw    = wp_unslash( $_POST );
+			$raw    = PKCORE_Profile_Page::posted_answers( class_exists( 'PKCORE_Questions' ) ? PKCORE_Questions::core() : array() );
 			$values = PKCORE_Profile_Page::collect_all( $raw, 'wizard' );
 
 			if ( ! empty( $values ) ) {

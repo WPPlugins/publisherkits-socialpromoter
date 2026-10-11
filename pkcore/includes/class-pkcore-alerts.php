@@ -11,7 +11,7 @@
  * This is the thing that says so. Every detection rule in every PublisherKits
  * plugin calls one function:
  *
- *     pk_signal_alert( array(
+ *     pkcore_signal_alert( array(
  *         'code'     => 'pes.conversion_collapse',
  *         'severity' => 'critical',
  *         'site'     => 'example.com',
@@ -125,7 +125,7 @@ if ( ! class_exists( 'PKCORE_Alerts' ) ) {
 			// Reject rather than record noise, and say so in the log so a
 			// miswired rule is findable.
 			if ( '' === $code || '' === $title ) {
-				self::log( 'pk_signal_alert() called without a code or a title; ignored.' );
+				self::log( 'pkcore_signal_alert() called without a code or a title; ignored.' );
 				return 0;
 			}
 
@@ -302,12 +302,12 @@ if ( ! class_exists( 'PKCORE_Alerts' ) ) {
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own table, and a cached answer would defeat the guard.
 			$found = $wpdb->get_var(
 				$wpdb->prepare(
-					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from a constant method, not input.
-					"SELECT id FROM `{$table}`
+					"SELECT id FROM %i
 					 WHERE alert_group = %s AND site = %s
 					   AND status IN ('notified', 'queued')
 					   AND COALESCE(notified_at, created_at) >= %s
 					 LIMIT 1",
+					$table,
 					$group,
 					$site,
 					$since
@@ -474,18 +474,22 @@ if ( ! class_exists( 'PKCORE_Alerts' ) ) {
 			// Rescue first: a critical stuck at 'pending' for over an hour
 			// means a rule run died mid-batch. It still needs to be sent.
 			$stale = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- own table.
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own table; identifier bound with %i.
 			$stranded = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT * FROM `{$table}` WHERE status = 'pending' AND created_at < %s ORDER BY id ASC LIMIT 50",
+					"SELECT * FROM %i WHERE status = 'pending' AND created_at < %s ORDER BY id ASC LIMIT 50",
+					$table,
 					$stale
 				),
 				ARRAY_A
 			);
 
 			$queued = $wpdb->get_results(
-				"SELECT * FROM `{$table}` WHERE status = 'queued' ORDER BY
-				 FIELD(severity, 'critical', 'warning', 'info'), id ASC LIMIT 200",
+				$wpdb->prepare(
+					"SELECT * FROM %i WHERE status = 'queued' ORDER BY
+					 FIELD(severity, 'critical', 'warning', 'info'), id ASC LIMIT 200",
+					$table
+				),
 				ARRAY_A
 			);
 			// phpcs:enable
@@ -736,20 +740,23 @@ if ( ! class_exists( 'PKCORE_Alerts' ) ) {
 }
 
 // The global contract function lives beside the class it fronts by design:
-// pk_signal_alert() IS the public API named in the build brief, and every
-// bundling plugin expects it defined once the alerts payload loads.
-if ( ! function_exists( 'pk_signal_alert' ) ) {
+// every bundling plugin expects it defined once the alerts payload loads.
+if ( ! function_exists( 'pkcore_signal_alert' ) ) {
 	/**
 	 * Raise a signal alert. The one entry point every detection rule calls.
 	 *
 	 * Safe to call unguarded from any PublisherKits plugin that bundles the
 	 * core; callers that may run without it should wrap in function_exists().
+	 * A site can also carry an older bundled core (before 0.9.19) that has only
+	 * the previous name, pk_signal_alert(), so callers use this name when it
+	 * exists and fall back to the old one otherwise. This core no longer
+	 * defines the old name (WordPress.org rejects two-letter global prefixes).
 	 *
-	 * @since 0.9.0
+	 * @since 0.9.19 (was pk_signal_alert(), since 0.9.0; that name removed in 0.9.20)
 	 * @param array $args See PKCORE_Alerts::raise().
 	 * @return int Row id in the alerts table, or 0.
 	 */
-	function pk_signal_alert( array $args ) { // phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- the contract function must ship beside its class.
+	function pkcore_signal_alert( array $args ) { // phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- the contract function must ship beside its class.
 		return PKCORE_Alerts::raise( $args );
 	}
 }

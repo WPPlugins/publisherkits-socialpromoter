@@ -280,6 +280,21 @@ esc_html_e( 'Debug logging', 'publisherkits-socialpromoter' );
 ?></small>
 							</label>
 						</div>
+						<div class="pkits-sp-form-group" style="padding-top:10px;">
+							<label for="alert_recipients"><?php 
+esc_html_e( 'Alert recipients', 'publisherkits-socialpromoter' );
+?></label>
+							<textarea id="alert_recipients" name="alert_recipients" rows="3" placeholder="<?php 
+echo esc_attr( get_option( 'admin_email' ) );
+?>"><?php 
+echo esc_textarea( (string) ($settings['alert_recipients'] ?? '') );
+?></textarea>
+							<span class="pkits-sp-field-hint">
+								<?php 
+esc_html_e( 'Who is emailed when scheduled posts stop going out: stuck or overdue posts, scheduled tasks not running, a connection that cannot post, or a LinkedIn authorisation about to run out. One address per line. Left empty, alerts go to the site admin email (shown greyed in the box) - make sure someone reads it. While a problem lasts the alert repeats once a day.', 'publisherkits-socialpromoter' );
+?>
+							</span>
+						</div>
 						<div class="pkits-sp-check-row" style="padding-top:10px;">
 							<input type="checkbox" id="delete_data_on_uninstall" name="delete_data_on_uninstall" value="1" <?php 
 checked( !empty( $settings['delete_data_on_uninstall'] ) );

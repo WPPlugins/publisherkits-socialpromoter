@@ -108,7 +108,7 @@ if ( ! class_exists( 'PKCORE_Fields' ) ) {
 					// An all-unchecked group posts nothing, which is
 					// indistinguishable from "the field was not on this form".
 					// The marker makes "cleared" legible to collect().
-					echo '<input type="hidden" name="' . esc_attr( $key ) . '__present" value="1">';
+					echo '<input type="hidden" name="' . esc_attr( self::present_marker( $key ) ) . '" value="1">';
 					echo '</div>';
 					break;
 
@@ -203,6 +203,28 @@ if ( ! class_exists( 'PKCORE_Fields' ) ) {
 				return PKCORE_Vocab::options( $spec['vocab'] );
 			}
 			return array();
+		}
+
+		/**
+		 * Field name of a checkbox group's "present" marker.
+		 *
+		 * The marker must sit INSIDE the group's last bracket pair: for a nested
+		 * key `capacity[sources]` it is `capacity[sources__present]`, never
+		 * `capacity[sources]__present` - PHP ignores text after a closing bracket,
+		 * so that name parsed as `capacity[sources]` and overwrote the checkbox
+		 * array, and collect() (which looks for `sources__present` in the nested
+		 * array) never saw it. Top-level keys keep `formats__present`.
+		 *
+		 * @since 0.9.22
+		 * @param string $key Field name, e.g. `formats` or `ideal[audience_readers][seniority]`.
+		 * @return string
+		 */
+		public static function present_marker( $key ) {
+			$key = (string) $key;
+			if ( ']' === substr( $key, -1 ) ) {
+				return substr( $key, 0, -1 ) . '__present]';
+			}
+			return $key . '__present';
 		}
 
 		/**

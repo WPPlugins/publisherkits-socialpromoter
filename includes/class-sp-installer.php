@@ -28,7 +28,7 @@ class PKITS_SP_Installer {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.12.0';
+	const DB_VERSION = '1.13.0';
 
 	/**
 	 * Run the installer on activation or upgrade.
@@ -79,6 +79,20 @@ class PKITS_SP_Installer {
 
 		// ----------------------------------------------------------------
 		// Queue table (updated: post_id nullable, campaign_id added)
+		//
+		// 1.13.0 (plugin 1.57.0) adds the send-recovery columns:
+		//   attempts   - how many times a worker has CLAIMED the row. Bumped
+		//                by PKITS_SP_Queue::claim_for_sending(), read by the
+		//                stuck-send reaper to cap retries.
+		//   claimed_at - UTC time of the latest claim, so the reaper can tell
+		//                a row that has been 'sending' for 20 seconds from one
+		//                that has been 'sending' since July.
+		//   send_stage - the last step the send reached before each network
+		//                call (PKITS_SP_Poster::stage()), so a row that dies
+		//                mid-send shows WHERE it died.
+		// dbDelta adds missing columns in place; existing rows get the
+		// defaults (0 / NULL / ''), which the reaper reads as "claimed before
+		// this release" and falls back to scheduled_at for their age.
 		// ----------------------------------------------------------------
 		$queue = $wpdb->prefix . 'pkits_sp_queue';
 		dbDelta( "CREATE TABLE {$queue} (
@@ -96,6 +110,9 @@ class PKITS_SP_Installer {
 			error_message text DEFAULT NULL,
 			created_at datetime NOT NULL,
 			sent_at datetime DEFAULT NULL,
+			attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+			claimed_at datetime DEFAULT NULL,
+			send_stage varchar(40) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY post_id (post_id),
 			KEY campaign_id (campaign_id),
