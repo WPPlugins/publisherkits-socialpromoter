@@ -184,3 +184,30 @@
 	.pkcore-layout { flex-direction: column; }
 	.pkcore-sidebar { flex-basis: auto; width: 100%; }
 }
+
+/* The `ideal` disclosure. The block mirrors eleven declared questions, so on a
+   full profile it is 17 of the page's 48 controls; collapsing it is what makes
+   the page readable. Styled to look like a control rather than a heading, so it
+   is obvious it opens. Open state is set in PHP, not here. */
+.pkcore-q__ideal > summary {
+	cursor: pointer;
+	padding: 10px 12px;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 3px;
+	font-weight: 600;
+	color: #1d2327;
+	list-style: none;
+}
+.pkcore-q__ideal > summary::-webkit-details-marker { display: none; }
+.pkcore-q__ideal > summary::before {
+	content: "\25B8";
+	display: inline-block;
+	margin-right: 8px;
+	transition: transform .15s ease;
+}
+.pkcore-q__ideal[open] > summary::before { transform: rotate(90deg); }
+.pkcore-q__ideal > summary:hover { background: #f0f0f1; border-color: #8c8f94; }
+.pkcore-q__ideal > summary:focus-visible { outline: 2px solid #2271b1; outline-offset: 1px; }
+.pkcore-q__ideal[open] > summary { margin-bottom: 12px; }
+.pkcore-q__ideal > .pkcore-q__nested { padding-left: 12px; border-left: 3px solid #dcdcde; }

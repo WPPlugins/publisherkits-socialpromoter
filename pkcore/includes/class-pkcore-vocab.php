@@ -274,6 +274,46 @@ if ( ! class_exists( 'PKCORE_Vocab' ) ) {
 		}
 
 		/**
+		 * Reader countries.
+		 *
+		 * DELIBERATELY SHORT. This is not a world list - it is the set the estate
+		 * actually publishes to, plus `other`. A 250-entry dropdown would be
+		 * worse at the only job this field has, which is telling a copy generator
+		 * whether to write for a British or an American reader. Extend it when a
+		 * brand genuinely needs an entry, not pre-emptively.
+		 *
+		 * @since 0.9.25
+		 * @return array<string,string> slug => label.
+		 */
+		public static function countries() {
+			return array(
+				'gb'     => __( 'United Kingdom', 'publisherkits-socialpromoter' ),
+				'us'     => __( 'United States', 'publisherkits-socialpromoter' ),
+				'ie'     => __( 'Ireland', 'publisherkits-socialpromoter' ),
+				'ca'     => __( 'Canada', 'publisherkits-socialpromoter' ),
+				'au'     => __( 'Australia', 'publisherkits-socialpromoter' ),
+				'nz'     => __( 'New Zealand', 'publisherkits-socialpromoter' ),
+				'za'     => __( 'South Africa', 'publisherkits-socialpromoter' ),
+				'eu'     => __( 'Europe (mixed)', 'publisherkits-socialpromoter' ),
+				'global' => __( 'Global / no single market', 'publisherkits-socialpromoter' ),
+				'other'  => __( 'Somewhere else', 'publisherkits-socialpromoter' ),
+			);
+		}
+
+		/**
+		 * Spelling conventions.
+		 *
+		 * @since 0.9.25
+		 * @return array<string,string> slug => label.
+		 */
+		public static function spellings() {
+			return array(
+				'uk' => __( 'British (-ise, colour, programme)', 'publisherkits-socialpromoter' ),
+				'us' => __( 'American (-ize, color, program)', 'publisherkits-socialpromoter' ),
+			);
+		}
+
+		/**
 		 * Who writes the content.
 		 *
 		 * @return array<string,string> slug => label.
@@ -343,6 +383,10 @@ if ( ! class_exists( 'PKCORE_Vocab' ) ) {
 					return self::commercial_models();
 				case 'formats':
 					return self::formats();
+				case 'countries':
+					return self::countries();
+				case 'spellings':
+					return self::spellings();
 				case 'content_sources':
 					return self::content_sources();
 				case 'channels':

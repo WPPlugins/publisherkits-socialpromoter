@@ -79,6 +79,11 @@ if ( ! class_exists( 'PKCORE_Profile' ) ) {
 				'topics_declared'        => array(),
 				'exclusions'             => array(),
 				'formats'                => array(),
+				// Reader location and spelling. See PKCORE_Questions for why
+				// country and spelling are two answers rather than one.
+				'readers_country'        => '',
+				'readers_spelling'       => '',
+				'second_market'          => '',
 				'editorial_rules'        => array(),
 				'audience_readers'       => array(
 					'description' => '',
@@ -184,6 +189,43 @@ if ( ! class_exists( 'PKCORE_Profile' ) ) {
 		 *
 		 * @return array
 		 */
+		/**
+		 * The spelling to write in: the explicit answer, else derived from the
+		 * reader country, else ''.
+		 *
+		 * DERIVED IN ONE PLACE ON PURPOSE. Every copy-writing plugin needs this
+		 * and each would otherwise implement its own country-to-spelling guess,
+		 * which is how two plugins end up disagreeing about the same site. The
+		 * explicit answer always wins, because `readers_spelling` exists
+		 * precisely for the brands whose spelling does NOT follow their readers.
+		 *
+		 * @since 0.9.25
+		 * @return string 'uk', 'us', or '' when neither is answered.
+		 */
+		public static function get_spelling() {
+			$explicit = self::get( 'readers_spelling', '' );
+			if ( '' !== $explicit ) {
+				return $explicit;
+			}
+			$country = self::get( 'readers_country', '' );
+			if ( '' === $country ) {
+				return '';
+			}
+			// Only the unambiguous ones map. `eu`, `global` and `other` do NOT
+			// guess - an unanswered question must not become a confident wrong
+			// answer, which is the whole reason this returns '' rather than 'uk'.
+			$map = array(
+				'gb' => 'uk',
+				'ie' => 'uk',
+				'au' => 'uk',
+				'nz' => 'uk',
+				'za' => 'uk',
+				'us' => 'us',
+				'ca' => 'us',
+			);
+			return isset( $map[ $country ] ) ? $map[ $country ] : '';
+		}
+
 		public static function get_house_style() {
 			$style = self::get( 'house_style', array() );
 			return is_array( $style ) ? $style : self::defaults()['house_style'];
@@ -567,6 +609,11 @@ if ( ! class_exists( 'PKCORE_Profile' ) ) {
 				case 'secondary_goals':
 					$list = class_exists( 'PKCORE_Vocab' ) ? PKCORE_Vocab::filter_list( $value, 'goals' ) : array();
 					return array_slice( $list, 0, 2 ); // Two, per the form.
+				case 'readers_country':
+				case 'second_market':
+					return ( class_exists( 'PKCORE_Vocab' ) && PKCORE_Vocab::is_valid( $value, 'countries' ) ) ? $value : '';
+				case 'readers_spelling':
+					return ( class_exists( 'PKCORE_Vocab' ) && PKCORE_Vocab::is_valid( $value, 'spellings' ) ) ? $value : '';
 				case 'formats':
 					return class_exists( 'PKCORE_Vocab' ) ? PKCORE_Vocab::filter_list( $value, 'formats' ) : array();
 				case 'commercial_model':

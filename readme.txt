@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.57.0
+Stable tag: 1.58.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,12 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.58.0 =
+* Maintenance: updated the shared PublisherKits library this plugin bundles (PK Core 0.9.25). No change to how SocialPromoter posts, schedules or connects.
+* The shared Site Profile screen is easier to use: the "Where do you want to get to" section repeated almost every question above it, which made one long page out of two. It is now a single line you can open, and it opens by itself when you have set a target there.
+* The Site Profile now asks where your readers are and which spelling you publish in, as two separate questions, because WordPress assumes US English even on a UK site and the two answers are not always the same. You can also record a second market.
+* A profile question added by another PublisherKits plugin now says which plugin uses it, instead of reporting that no plugin does.
 
 = 1.57.0 =
 * Fix: Scheduled posts can no longer get stuck in "sending" for ever. If the server stopped a send part-way - common on busy shared hosting, where WordPress runs scheduled tasks inside page visits - the post stayed "sending" indefinitely and was never posted; one site had 1,289 such posts. A recovery task now runs every 15 minutes: a post stuck for more than 15 minutes is retried, up to three attempts, then marked failed with the reason. A post more than 24 hours past its scheduled time is never sent late - it is marked "Expired" instead. A post whose send stopped while the platform was publishing it is not retried automatically, because it may already be live; it is marked failed and asks you to check.

@@ -193,6 +193,50 @@ if ( ! class_exists( 'PKCORE_Questions' ) ) {
 					'help'    => __( 'Retained for compatibility. No PublisherKits plugin currently reads this.', 'publisherkits-socialpromoter' ),
 				),
 
+				/* ---- 2b. Where the readers are ----------------------------- */
+				//
+				// WORDPRESS CANNOT ANSWER THESE AND NEITHER CAN THE DOMAIN.
+				// `get_locale()` defaults to en_US on sites whose readers are
+				// entirely British, and a .com tells you nothing. Every tool that
+				// writes copy was therefore guessing, and guessing American.
+				// Contributed by GuideDesk on 11 Oct 2026 and promoted here the
+				// same week, because a second plugin needed it - which is the
+				// documented trigger for promotion rather than a judgement call.
+				'readers_country'        => array(
+					'section' => 'audience',
+					'tier'    => 'wizard',
+					'type'    => 'select',
+					'vocab'   => 'countries',
+					'label'   => __( 'Where are most of your readers?', 'publisherkits-socialpromoter' ),
+					'help'    => __( 'The country most of your audience is in. WordPress defaults to US English even on a UK site, so this cannot be guessed from your settings.', 'publisherkits-socialpromoter' ),
+				),
+
+				// SEPARATE FROM COUNTRY, DELIBERATELY. US readers with British
+				// spelling is a real and deliberate editorial choice on three
+				// sites in this estate, so deriving spelling from country would
+				// overwrite a decision with an inference. Two questions, because
+				// they are two answers.
+				'readers_spelling'       => array(
+					'section' => 'audience',
+					'tier'    => 'full',
+					'type'    => 'select',
+					'vocab'   => 'spellings',
+					'label'   => __( 'Which spelling do you publish in?', 'publisherkits-socialpromoter' ),
+					'help'    => __( 'Not always the same as where your readers are. Leave unset to follow the reader country above.', 'publisherkits-socialpromoter' ),
+				),
+
+				// The profile held ONE country, and three brands are ruled
+				// US-first UK-second, so the second market had nowhere to go and
+				// was being carried in prose or not at all.
+				'second_market'          => array(
+					'section' => 'audience',
+					'tier'    => 'full',
+					'type'    => 'select',
+					'vocab'   => 'countries',
+					'label'   => __( 'Is there a second market?', 'publisherkits-socialpromoter' ),
+					'help'    => __( 'A secondary audience country worth writing for. Leave unset if there is only one.', 'publisherkits-socialpromoter' ),
+				),
+
 				/* ---- 3. Goals ---------------------------------------------- */
 				'primary_goal'           => array(
 					'section' => 'goals',

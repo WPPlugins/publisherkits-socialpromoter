@@ -120,6 +120,51 @@ if ( ! class_exists( 'PKCORE_Fields' ) ) {
 				case 'nested':
 					$value  = is_array( $value ) ? $value : array();
 					$fields = isset( $spec['fields'] ) && is_array( $spec['fields'] ) ? $spec['fields'] : array();
+
+					// THE `ideal` BLOCK IS A MIRROR, AND IT DOUBLED THE PAGE.
+					//
+					// Its sub-fields are generated FROM the declared questions, so
+					// it renders a near-complete second copy of eleven of them.
+					// Measured on a live site, 11 Oct 2026: 31 declared controls,
+					// 17 ideal controls, 48 on one page - and the owner read the
+					// result as the page having been built twice.
+					//
+					// The design is right and is NOT being changed: an ideal
+					// audience must be able to differ in description, sectors and
+					// seniority independently rather than as one lump, and the
+					// keys stored are identical. Only the presentation collapses.
+					//
+					// Closed when empty, OPEN when an ideal exists - so a recorded
+					// aspiration is never hidden behind a click, and an empty one
+					// never costs a screenful. <details> because it needs no JS
+					// and degrades to "always open" if styles fail to load.
+					$collapsible = ( 'ideal' === $key );
+					if ( $collapsible ) {
+						$has_any = false;
+						foreach ( $value as $maybe ) {
+							if ( ! self::is_blank( $maybe ) ) {
+								$has_any = true;
+								break;
+							}
+						}
+						$count = 0;
+						foreach ( $value as $maybe ) {
+							if ( ! self::is_blank( $maybe ) ) {
+								++$count;
+							}
+						}
+						echo '<details class="pkcore-q__ideal"' . ( $has_any ? ' open' : '' ) . '>';
+						echo '<summary>';
+						echo $has_any
+							? esc_html( sprintf(
+								/* translators: %d: number of aspirations recorded. */
+								_n( '%d target set — click to review or change', '%d targets set — click to review or change', $count, 'publisherkits-socialpromoter' ),
+								$count
+							) )
+							: esc_html__( 'No targets set. Click to set one where your intention differs from the answers above.', 'publisherkits-socialpromoter' );
+						echo '</summary>';
+					}
+
 					echo '<div class="pkcore-q__nested">';
 					foreach ( $fields as $sub => $sub_spec ) {
 						// On the wizard, show only the sub-fields tiered for it.
@@ -130,6 +175,9 @@ if ( ! class_exists( 'PKCORE_Fields' ) ) {
 						self::render( $key . '[' . $sub . ']', $sub_spec, isset( $value[ $sub ] ) ? $value[ $sub ] : '', $tier );
 					}
 					echo '</div>';
+					if ( $collapsible ) {
+						echo '</details>';
+					}
 					break;
 
 				case 'text':
@@ -137,6 +185,28 @@ if ( ! class_exists( 'PKCORE_Fields' ) ) {
 					echo '<input type="text" class="regular-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $key ) . '" value="' . esc_attr( (string) $value ) . '">';
 					break;
 			}
+		}
+
+		/**
+		 * Whether a stored sub-answer counts as unset.
+		 *
+		 * Recursive, because a nested ideal (audience_readers) is an array of
+		 * empty strings when untouched, and `! empty()` on it would read as set.
+		 *
+		 * @since 0.9.25
+		 * @param mixed $value Stored value.
+		 * @return bool
+		 */
+		private static function is_blank( $value ) {
+			if ( is_array( $value ) ) {
+				foreach ( $value as $inner ) {
+					if ( ! self::is_blank( $inner ) ) {
+						return false;
+					}
+				}
+				return true;
+			}
+			return '' === $value || null === $value || 0 === $value || array() === $value;
 		}
 
 		/**

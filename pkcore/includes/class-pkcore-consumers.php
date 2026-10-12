@@ -66,6 +66,79 @@ if ( ! class_exists( 'PKCORE_Consumers' ) ) {
 		 * @return array
 		 */
 		public static function all() {
+			return self::filtered( self::built_in() );
+		}
+
+		/**
+		 * The registry, after plugins have been allowed to add themselves.
+		 *
+		 * WHY THIS IS A FILTER AND NOT A LONGER LIST. The built-in list names ten
+		 * plugins and omitted five that are live in the estate - GuideDesk,
+		 * Publisher Tools, PluginTidy, NewsletterBuilder and PageSkin. A plugin
+		 * that reads a profile field and is not named here cannot say so, and the
+		 * page cannot tell an owner which answers that plugin depends on.
+		 *
+		 * Lengthening the list would fix those five and leave the sixth broken,
+		 * which is the shape of defect this estate keeps finding. Core should not
+		 * need to know every plugin's name to report it honestly.
+		 *
+		 * An entry must carry label/file/url/blurb/consumes; `planned` is
+		 * optional. A filtered entry CANNOT overwrite a built-in handle - core's
+		 * own description of its own plugins stays authoritative, so a third
+		 * party cannot rewrite what Insight Engine claims to read.
+		 *
+		 * @since 0.9.25
+		 * @param array $built_in The core-owned registry.
+		 * @return array<string,array>
+		 */
+		private static function filtered( array $built_in ) {
+			/**
+			 * Filter: register a plugin as a Site Profile consumer.
+			 *
+			 * @since 0.9.25
+			 * @param array $consumers handle => array{label,file,url,blurb,consumes,planned}.
+			 */
+			$extra = apply_filters( 'pkcore_profile_consumers', array() );
+			if ( ! is_array( $extra ) ) {
+				return $built_in;
+			}
+
+			foreach ( $extra as $handle => $spec ) {
+				$handle = sanitize_key( (string) $handle );
+
+				if ( '' === $handle || isset( $built_in[ $handle ] ) || ! is_array( $spec ) ) {
+					continue; // No handle, or shadowing a core-owned entry.
+				}
+				foreach ( array( 'label', 'file', 'url', 'blurb' ) as $required ) {
+					if ( empty( $spec[ $required ] ) || ! is_string( $spec[ $required ] ) ) {
+						continue 2;
+					}
+				}
+				if ( empty( $spec['consumes'] ) || ! is_array( $spec['consumes'] ) ) {
+					continue; // A consumer that consumes nothing is not a consumer.
+				}
+
+				$built_in[ $handle ] = array(
+					'label'    => sanitize_text_field( $spec['label'] ),
+					'file'     => (string) $spec['file'],
+					'url'      => esc_url_raw( $spec['url'] ),
+					'blurb'    => sanitize_text_field( $spec['blurb'] ),
+					'consumes' => array_values( array_filter( array_map( 'strval', $spec['consumes'] ) ) ),
+					'planned'  => isset( $spec['planned'] ) && is_array( $spec['planned'] )
+						? array_values( array_filter( array_map( 'strval', $spec['planned'] ) ) )
+						: array(),
+				);
+			}
+
+			return $built_in;
+		}
+
+		/**
+		 * The core-owned registry.
+		 *
+		 * @return array<string,array>
+		 */
+		private static function built_in() {
 			return array(
 				'insight-engine'          => array(
 					'label'    => __( 'Insight Engine', 'publisherkits-socialpromoter' ),
@@ -191,7 +264,47 @@ if ( ! class_exists( 'PKCORE_Consumers' ) ) {
 					self::$active[ $key ] = $found;
 				}
 			}
-			return ! empty( self::$active[ (string) $handle ] );
+			$handle = (string) $handle;
+
+			// A HANDLE THE CACHE HAS NEVER SEEN IS NOT AN INACTIVE HANDLE.
+			//
+			// The cache is built once, from whatever all() returned at that
+			// moment. Since 0.9.25 the registry is filterable, so a plugin that
+			// registers itself AFTER the first is_active() call - a later hook, a
+			// lazily-loaded admin screen - was absent from the cache and read as
+			// inactive for the remainder of the request. It would have shown as
+			// "would also be used by" on a site where it was installed and
+			// running, which is a worse lie than the bug this release fixes.
+			//
+			// Found by a test that activated a filtered consumer after a first
+			// lookup. Resolve the miss instead of defaulting it to false.
+			if ( ! array_key_exists( $handle, self::$active ) ) {
+				$all = self::all();
+				if ( ! isset( $all[ $handle ] ) ) {
+					return false; // Genuinely not a registered consumer.
+				}
+				$found = false;
+				foreach ( self::candidate_files( $all[ $handle ]['file'] ) as $candidate ) {
+					if ( is_plugin_active( $candidate ) ) {
+						$found = true;
+						break;
+					}
+				}
+				self::$active[ $handle ] = $found;
+			}
+
+			return ! empty( self::$active[ $handle ] );
+		}
+
+		/**
+		 * Forget the active-plugin cache. Tests only; nothing in production
+		 * changes the plugin set mid-request.
+		 *
+		 * @since 0.9.25
+		 * @return void
+		 */
+		public static function flush_active_cache() {
+			self::$active = null;
 		}
 
 		/**
@@ -209,7 +322,61 @@ if ( ! class_exists( 'PKCORE_Consumers' ) ) {
 					$out[ $handle ] = $spec['label'];
 				}
 			}
+
+			// A CONTRIBUTED QUESTION'S CONTRIBUTOR IS A CONSUMER, BY DEFINITION.
+			//
+			// Both this method and could_feed() iterate the registry above, so a
+			// question added through `pkcore_profile_questions` matched NEITHER and
+			// the page rendered "Not currently used by any PublisherKits plugin"
+			// on a question whose only reason for existing is that the plugin that
+			// added it reads it. Measured 11 Oct 2026 on a live site, where a
+			// contributed readers-country question said exactly that.
+			//
+			// Fixing it by adding GuideDesk to the registry would have repaired
+			// that one field and left the next contributed question broken. A
+			// plugin does not add a question it does not read, so the attribution
+			// is derivable and should never need registering.
+			$contributed = self::contributor_of( $key );
+			if ( '' !== $contributed && ! isset( $out[ $contributed ] ) ) {
+				$out[ $contributed ] = self::contributor_label( $contributed );
+			}
+
 			return $out;
+		}
+
+		/**
+		 * The plugin handle that contributed a question, or '' for a core key.
+		 *
+		 * @since 0.9.25
+		 * @param string $key Profile key.
+		 * @return string
+		 */
+		private static function contributor_of( $key ) {
+			if ( ! class_exists( 'PKCORE_Questions' ) ) {
+				return '';
+			}
+			$contributed = PKCORE_Questions::contributed();
+			if ( empty( $contributed[ $key ]['plugin'] ) ) {
+				return '';
+			}
+			return sanitize_key( (string) $contributed[ $key ]['plugin'] );
+		}
+
+		/**
+		 * Display name for a contributor: its registry label if it has one, its
+		 * own handle otherwise. A contributor need not be in the registry - that
+		 * is the whole point of deriving this.
+		 *
+		 * @since 0.9.25
+		 * @param string $handle Plugin handle.
+		 * @return string
+		 */
+		private static function contributor_label( $handle ) {
+			$all = self::all();
+			if ( ! empty( $all[ $handle ]['label'] ) ) {
+				return $all[ $handle ]['label'];
+			}
+			return ucwords( str_replace( array( '-', '_' ), ' ', $handle ) );
 		}
 
 		/**
