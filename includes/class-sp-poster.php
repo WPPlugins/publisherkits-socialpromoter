@@ -162,6 +162,28 @@ class PKITS_SP_Poster {
 
     public function execute( $item ) {
         $queue = new PKITS_SP_Queue();
+        // A send for an unpublished post is refused outright. The cron path
+        // never reaches here with one - PKITS_SP_Queue::fire_post() holds it
+        // until the post is published - so this is the guard for the
+        // synchronous Post Now callers, which asked for the post to go NOW and
+        // are told plainly why it did not, rather than sending a link to a
+        // page that does not exist yet.
+        //
+        // Checked BEFORE the claim, deliberately: a refusal is not a send
+        // attempt and must not consume one.
+        $hold = PKITS_SP_Queue::publication_hold( $item->post_id );
+        if ( null !== $hold ) {
+            $queue->update( $item->id, array(
+                'status'        => 'failed',
+                'error_message' => sprintf( 'Post is not published (status: %s); nothing was sent.', $hold['status'] ),
+                'sent_at'       => current_time( 'mysql', 1 ),
+            ) );
+            return false;
+        }
+        // The hold branch also set status to 'sending' by hand at this point.
+        // That manual update is DROPPED: claim_for_sending() replaced it in
+        // 1.57.0, does it atomically and counts the attempt, so keeping both
+        // would transition the row twice and lose the attempt count.
         // Claim the row. fire_post() has already claimed it (status is
         // 'sending'); the synchronous Post Now paths hand over a fresh
         // 'pending' row and claim it here. Either way the claim goes through

@@ -162,6 +162,18 @@ if ( empty( $pending ) ) {
 						<?php 
         }
         ?>
+						<?php 
+        // A pending row past its slot that is waiting for its post to
+        // be published carries the reason here; say so, or an overdue
+        // row reads as a cron that never ran.
+        if ( 'pending' === $item->status && !empty( $item->error_message ) ) {
+            ?>
+							<div style="font-size:11px;color:#8a9ab0;margin-top:4px;max-width:260px;"><?php 
+            echo esc_html( $item->error_message );
+            ?></div>
+						<?php 
+        }
+        ?>
 					</td>
 					<td>
 						<?php 

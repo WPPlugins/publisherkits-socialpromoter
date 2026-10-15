@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.58.0
+Stable tag: 1.58.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,10 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.58.1 =
+* Updated Freemius SDK to the latest version.
+* Fix: A social post is no longer sent while the article it links to is unpublished. If an article was published and then moved back to a scheduled date, or taken back to draft, before its social post went out, the post went out anyway and linked to a page that did not exist yet. Sends now wait for the article: one whose article is scheduled goes out a minute after it is live, and one whose article was taken back to draft goes out once it is published again. A send you deliberately scheduled for after the article is left where you put it. While a send is waiting, the Queue screen says so and why. On one live site this had happened for seven articles since August, and two of those social posts were still pointing at a missing page weeks later.
 
 = 1.58.0 =
 * Maintenance: updated the shared PublisherKits library this plugin bundles (PK Core 0.9.25). No change to how SocialPromoter posts, schedules or connects.

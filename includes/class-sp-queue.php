@@ -306,6 +306,24 @@ class PKITS_SP_Queue {
      */
     public function fire_post( $queue_id ) {
         $queue_id = absint( $queue_id );
+        // Never send for a post that is not published. Every producer checks
+        // the post's status when it QUEUES the send, but the post can change
+        // between then and the slot. Measured on a live site, 11 Sep 2026:
+        // seven articles since August were published (which queued their
+        // automated sends), then moved back to a scheduled date by an editor,
+        // and the sends went out on their original slots linking to a page
+        // that answered 404. Two of those links still did weeks later. So
+        // the status is checked again HERE, at the moment of sending - the
+        // only point at which it is known to be current.
+        $item = $this->get( $queue_id );
+        if ( !$item || 'pending' !== $item->status ) {
+            return;
+        }
+        $hold = self::publication_hold( $item->post_id );
+        if ( null !== $hold ) {
+            $this->hold_for_publication( $item, $hold );
+            return;
+        }
         // Atomically claim the item so two concurrent cron runners (loopback
         // spawn plus a traffic-triggered wp-cron.php hit, or a system cron
         // alongside WP-Cron) cannot both send it. Only the worker that flips
@@ -319,6 +337,130 @@ class PKITS_SP_Queue {
         }
         $poster = new PKITS_SP_Poster();
         $poster->execute( $item );
+    }
+
+    /**
+     * Whether a send must wait for its post to be published.
+     *
+     * A social post links to the article, so it must not go out while the
+     * article is anything but 'publish' - scheduled, draft, pending review,
+     * private and trashed all answer 404 (or a login prompt) to the public.
+     * Rows with no post (house campaigns, standalone composes) have nothing
+     * to wait for.
+     *
+     * @param int $post_id Post ID from the queue row; 0 for no post.
+     * @return array|null Null when the send may go. Otherwise 'status' (the
+     *                    post's status, or 'missing' when the post no longer
+     *                    exists) and 'publish_at' (UTC timestamp at which a
+     *                    scheduled post is due to publish, else 0).
+     */
+    public static function publication_hold( $post_id ) {
+        $post_id = (int) $post_id;
+        if ( $post_id <= 0 ) {
+            return null;
+        }
+        $post = get_post( $post_id );
+        if ( !$post ) {
+            return array(
+                'status'     => 'missing',
+                'publish_at' => 0,
+            );
+        }
+        if ( 'publish' === $post->post_status ) {
+            return null;
+        }
+        $publish_at = 0;
+        if ( 'future' === $post->post_status && !empty( $post->post_date_gmt ) && '0000-00-00 00:00:00' !== $post->post_date_gmt ) {
+            $publish_at = (int) strtotime( $post->post_date_gmt . ' UTC' );
+        }
+        return array(
+            'status'     => (string) $post->post_status,
+            'publish_at' => $publish_at,
+        );
+    }
+
+    /**
+     * Hold a pending send whose post is not published.
+     *
+     * The row stays 'pending', with the reason in error_message so the Queue
+     * screen can say why it has not gone. Three cases:
+     *
+     *  - the post is scheduled: WordPress will publish it at publish_at from
+     *    its own cron, so the fire is re-scheduled for a minute after that. If
+     *    that moment has already passed and the post is STILL not published
+     *    (cron lag, or a lost publish event) the retry backs off to a few
+     *    minutes rather than spinning every minute;
+     *  - the post is draft, pending, private, trashed, or any other status
+     *    with no known publication time: no cron event is scheduled at all.
+     *    release_held_on_publish() fires the row when the post is published;
+     *  - the post no longer exists: the row is cancelled, with the reason kept
+     *    on it, since nothing it could link to will ever appear. Cancelled
+     *    rather than failed because a failed row reads as the PLATFORM
+     *    refusing: the Platforms badge and the connection monitor count
+     *    failed rows against the account, and a deleted article is not
+     *    evidence about the connection.
+     *
+     * In the first two cases release_held_on_publish() also runs, so a
+     * scheduled post that is published early by hand is sent then, not at the
+     * date it used to carry.
+     *
+     * @param object $item Queue row.
+     * @param array  $hold Result of publication_hold().
+     * @return void
+     */
+    private function hold_for_publication( $item, array $hold ) {
+        $id = (int) $item->id;
+        if ( 'missing' === $hold['status'] ) {
+            $this->update( $id, array(
+                'status'        => 'cancelled',
+                'error_message' => sprintf( 'Post %d no longer exists; nothing was sent.', (int) $item->post_id ),
+            ) );
+            return;
+        }
+        if ( 'future' === $hold['status'] && $hold['publish_at'] > 0 ) {
+            $at = max( $hold['publish_at'], time() + 5 * MINUTE_IN_SECONDS ) + MINUTE_IN_SECONDS;
+            wp_schedule_single_event( $at, self::CRON_HOOK, array($id) );
+            $note = sprintf( 'Held: the post is scheduled to publish at %s UTC. It will be sent once it is live.', gmdate( 'Y-m-d H:i', $hold['publish_at'] ) );
+        } else {
+            $note = sprintf( 'Held: the post is not published (status: %s). It will be sent once it is published.', $hold['status'] );
+        }
+        $this->update( $id, array(
+            'error_message' => $note,
+        ) );
+    }
+
+    /**
+     * When a post is published, fire any of its sends that were held.
+     *
+     * A held row is a pending row whose slot has passed; a row whose slot is
+     * still ahead keeps its own cron event and is not pulled forward, so a
+     * send deliberately scheduled for after publication stays where it was
+     * put. The fire goes through the normal cron path a minute later rather
+     * than posting synchronously inside the request that published the post.
+     *
+     * @param string  $new_status New post status.
+     * @param string  $old_status Old post status.
+     * @param WP_Post $post       Post.
+     * @return void
+     */
+    public function release_held_on_publish( $new_status, $old_status, $post ) {
+        if ( 'publish' !== $new_status || 'publish' === $old_status ) {
+            return;
+        }
+        if ( !$post instanceof WP_Post ) {
+            return;
+        }
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}pkits_sp_queue WHERE post_id = %d AND status = 'pending' AND scheduled_at <= UTC_TIMESTAMP()", (int) $post->ID ) );
+        foreach ( (array) $rows as $row ) {
+            $id = (int) $row->id;
+            // Clear the deferred event first: WordPress refuses to schedule a
+            // duplicate within ten minutes of an existing one, and the point
+            // here is to fire NOW, not at whatever date the hold was waiting on.
+            wp_clear_scheduled_hook( self::CRON_HOOK, array($id) );
+            wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK, array($id) );
+        }
     }
 
     /**
@@ -351,6 +493,12 @@ class PKITS_SP_Queue {
      */
     public function register_hooks() {
         add_action( self::CRON_HOOK, array($this, 'fire_post') );
+        add_action(
+            'transition_post_status',
+            array($this, 'release_held_on_publish'),
+            10,
+            3
+        );
     }
 
     /**
