@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.58.1
+ * Version:     1.58.2
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.58.1' );
+    define( 'PKITS_SP_VERSION', '1.58.2' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -252,7 +252,8 @@ function pkits_sp_uninstall_cleanup() {
         'pkits_sp_reaper_log',
         'pkits_sp_alert_state',
         'pkits_sp_linkedin_renew_last',
-        'pkits_sp_connection_incidents'
+        'pkits_sp_connection_incidents',
+        'pkits_sp_event_realign'
     );
     foreach ( $pkits_sp_options as $pkits_sp_option ) {
         delete_option( $pkits_sp_option );

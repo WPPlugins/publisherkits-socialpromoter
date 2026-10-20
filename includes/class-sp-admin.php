@@ -650,7 +650,7 @@ class PKITS_SP_Admin {
             'app_password' => $app_pw,
             'label'        => $session['handle'],
             'name'         => $session['handle'],
-            'connected_at' => current_time( 'mysql' ),
+            'connected_at' => gmdate( 'Y-m-d H:i:s' ),
         ) );
         set_transient( 'pkits_sp_admin_notice', array(
             'type'    => 'success',

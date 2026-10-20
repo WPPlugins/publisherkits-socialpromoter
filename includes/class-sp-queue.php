@@ -70,6 +70,123 @@ class PKITS_SP_Queue {
     }
 
     /**
+     * Unix timestamp for a datetime this plugin stored in UTC.
+     *
+     * Every datetime the plugin writes (scheduled_at, sent_at, created_at,
+     * claimed_at, fetched_at, campaign dates) is UTC, and every query compares
+     * it with UTC_TIMESTAMP(). A bare strtotime() reads it in PHP's DEFAULT
+     * timezone instead, which WordPress sets to UTC but any other plugin can
+     * change. Measured 11 Oct 2026 on trainingzone.co.uk, where the default was
+     * Europe/London: every new send's cron event was scheduled an hour early
+     * through BST. Parse stored datetimes through here, never strtotime().
+     *
+     * A string carrying its own offset ('...+01:00', '...Z') keeps it; only a
+     * zone-less value is read as UTC.
+     *
+     * @since 1.58.2
+     *
+     * @param string|null $datetime 'Y-m-d H:i:s' or 'Y-m-d', in UTC.
+     * @return int|false Unix timestamp, or false when empty or unparseable.
+     */
+    public static function utc_timestamp( $datetime ) {
+        $datetime = trim( (string) $datetime );
+        if ( '' === $datetime || 0 === strpos( $datetime, '0000-00-00' ) ) {
+            return false;
+        }
+        try {
+            $dt = new DateTimeImmutable($datetime, new DateTimeZone('UTC'));
+        } catch ( Exception $e ) {
+            return false;
+        }
+        return $dt->getTimestamp();
+    }
+
+    /**
+     * The timestamp a pending row's fire event should carry: its scheduled_at,
+     * or a minute from now when that has passed or cannot be read. A past slot
+     * must still be scheduled (fired shortly) rather than skipped, or the row
+     * would sit 'pending' forever.
+     *
+     * @since 1.58.2
+     *
+     * @param string|null $scheduled_at UTC datetime.
+     * @return int
+     */
+    public static function fire_timestamp( $scheduled_at ) {
+        $timestamp = self::utc_timestamp( $scheduled_at );
+        if ( !$timestamp || $timestamp <= time() ) {
+            $timestamp = time() + 60;
+        }
+        return $timestamp;
+    }
+
+    /**
+     * Move pending rows' fire events back onto their scheduled_at.
+     *
+     * Repairs events armed before 1.58.2 by a bare strtotime() under a non-UTC
+     * PHP default timezone (see utc_timestamp()). Such an event is off by the
+     * zone's offset - a whole number of quarter-hours, at most 14 hours - so
+     * that is the only drift corrected. Every other difference is deliberate
+     * and left alone: the +60s fallback for a past slot, or an event re-armed
+     * for some later reason. A row with NO event is the reaper's job, not this.
+     *
+     * Idempotent: a second run finds every event on its slot and does nothing.
+     *
+     * @since 1.58.2
+     *
+     * @param int|null $now Unix time, for tests.
+     * @return array{checked:int,realigned:int,no_event:int,unreadable:int,failed:int}
+     */
+    public static function realign_fire_events( $now = null ) {
+        global $wpdb;
+        $now = ( null === $now ? time() : (int) $now );
+        $out = array(
+            'checked'    => 0,
+            'realigned'  => 0,
+            'no_event'   => 0,
+            'unreadable' => 0,
+            'failed'     => 0,
+        );
+        $table = $wpdb->prefix . 'pkits_sp_queue';
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted table name; no input.
+        $rows = $wpdb->get_results( "SELECT id, scheduled_at FROM {$table} WHERE status = 'pending' AND platform <> 'assisted' AND scheduled_at IS NOT NULL" );
+        foreach ( (array) $rows as $row ) {
+            ++$out['checked'];
+            $args = array((int) $row->id);
+            $current = wp_next_scheduled( self::CRON_HOOK, $args );
+            if ( !$current ) {
+                ++$out['no_event'];
+                continue;
+            }
+            $due = self::utc_timestamp( $row->scheduled_at );
+            if ( !$due ) {
+                ++$out['unreadable'];
+                continue;
+            }
+            $drift = $current - $due;
+            if ( 0 === $drift || 0 !== $drift % (15 * MINUTE_IN_SECONDS) || abs( $drift ) > 14 * HOUR_IN_SECONDS ) {
+                continue;
+            }
+            // A slot already past fires within the minute; one already firing
+            // within five minutes is left to fire.
+            if ( $due <= $now && $current <= $now + 5 * MINUTE_IN_SECONDS ) {
+                continue;
+            }
+            $target = max( $due, $now + 60 );
+            wp_unschedule_event( $current, self::CRON_HOOK, $args );
+            wp_schedule_single_event( $target, self::CRON_HOOK, $args );
+            // Read back: scheduling can be declined by a filter. A row left with
+            // no event is re-armed by the reaper within 15 minutes.
+            if ( wp_next_scheduled( self::CRON_HOOK, $args ) === $target ) {
+                ++$out['realigned'];
+            } else {
+                ++$out['failed'];
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Insert a new item into the queue.
      *
      * @param array $data {
@@ -111,15 +228,10 @@ class PKITS_SP_Queue {
             return new WP_Error('queue_insert_failed', 'Failed to insert queue item: ' . $wpdb->last_error);
         }
         $queue_id = (int) $wpdb->insert_id;
-        // Schedule the WP Cron event to fire this post. A past/now slot must still
-        // be scheduled (fired shortly) rather than skipped, or the row would sit
-        // 'pending' forever. Immediate-send callers run execute() synchronously;
-        // this fallback cron then becomes a harmless no-op via the atomic claim.
-        $timestamp = strtotime( $data['scheduled_at'] );
-        if ( !$timestamp || $timestamp <= time() ) {
-            $timestamp = time() + 60;
-        }
-        wp_schedule_single_event( $timestamp, self::CRON_HOOK, array($queue_id) );
+        // Schedule the WP Cron event to fire this post. Immediate-send callers
+        // run execute() synchronously; this fallback cron then becomes a
+        // harmless no-op via the atomic claim.
+        wp_schedule_single_event( self::fire_timestamp( $data['scheduled_at'] ), self::CRON_HOOK, array($queue_id) );
         return $queue_id;
     }
 
@@ -176,11 +288,10 @@ class PKITS_SP_Queue {
         if ( !$item || 'pending' !== $item->status ) {
             return false;
         }
-        // Clear the WP Cron event.
-        $timestamp = strtotime( $item->scheduled_at );
-        if ( $timestamp ) {
-            wp_clear_scheduled_hook( self::CRON_HOOK, array((int) $id) );
-        }
+        // Clear the WP Cron event. Unconditionally: the event is keyed on the
+        // row id, not on scheduled_at, and an unreadable scheduled_at must not
+        // leave an event behind to fire a cancelled row.
+        wp_clear_scheduled_hook( self::CRON_HOOK, array((int) $id) );
         return $this->update( $id, array(
             'status' => 'cancelled',
         ) );

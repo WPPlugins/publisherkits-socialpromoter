@@ -640,10 +640,12 @@ class PKITS_SP_Metabox {
             $copy = self::default_copy_for( $post_id );
         }
         // The browser sends a datetime-local value: the user's SITE-LOCAL wall
-        // time, with no timezone. WordPress runs PHP in UTC, so interpret it as
-        // site-local and convert, otherwise the send is offset by the site's UTC
-        // offset (e.g. an hour late during BST).
-        $timestamp = strtotime( get_gmt_from_date( str_replace( 'T', ' ', $scheduled_at ) ) );
+        // time, with no timezone. Interpret it as site-local and convert to UTC,
+        // otherwise the send is offset by the site's UTC offset (e.g. an hour
+        // late during BST). The converted string is then read AS UTC: PHP's
+        // default timezone is not guaranteed to be UTC (another plugin set it
+        // to Europe/London on trainingzone.co.uk), so no bare strtotime().
+        $timestamp = PKITS_SP_Queue::utc_timestamp( get_gmt_from_date( str_replace( 'T', ' ', $scheduled_at ) ) );
         if ( !$timestamp || $timestamp <= time() ) {
             wp_send_json_error( array(
                 'message' => esc_html__( 'Schedule time must be in the future.', 'publisherkits-socialpromoter' ),

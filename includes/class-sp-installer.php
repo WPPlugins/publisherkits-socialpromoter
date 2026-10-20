@@ -131,5 +131,38 @@ class PKITS_SP_Installer {
 		if ( version_compare( $installed, self::DB_VERSION, '<' ) ) {
 			self::run();
 		}
+		self::maybe_realign_fire_events();
+	}
+
+	/**
+	 * Option recording the one-off fire-event realignment and what it did.
+	 *
+	 * @var string
+	 */
+	const REALIGN_KEY = 'pkits_sp_event_realign';
+
+	/**
+	 * Once per site: put fire events armed before 1.58.2 back on their UTC
+	 * scheduled_at (PKITS_SP_Queue::realign_fire_events()). The result is kept
+	 * in the option so a site can be checked with `wp option get`.
+	 *
+	 * @since 1.58.2
+	 *
+	 * @return void
+	 */
+	private static function maybe_realign_fire_events() {
+		$done = get_option( self::REALIGN_KEY );
+		if ( is_array( $done ) && ! empty( $done['version'] ) && version_compare( $done['version'], '1.58.2', '>=' ) ) {
+			return;
+		}
+		$result = PKITS_SP_Queue::realign_fire_events();
+		update_option(
+			self::REALIGN_KEY,
+			array(
+				'version' => '1.58.2',
+				'at'      => gmdate( 'Y-m-d H:i:s' ),
+				'php_tz'  => date_default_timezone_get(),
+			) + $result
+		);
 	}
 }

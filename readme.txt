@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.58.1
+Stable tag: 1.58.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,10 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.58.2 =
+* Fix: On sites where another plugin changes PHP's default timezone away from UTC, scheduled posts were sent early or late by the timezone's offset - an hour early during British Summer Time where it was set to Europe/London. Every stored time is now read explicitly as UTC. On update, posts already scheduled with the wrong time are moved back to their correct time automatically.
+* Fix: Campaign start and end dates, and the campaign report's send times, could show a day or an hour off on those same sites. The connection status "last posted ... ago", and the Bluesky "connected" time, could likewise be off by the site's UTC offset.
 
 = 1.58.1 =
 * Updated Freemius SDK to the latest version.
