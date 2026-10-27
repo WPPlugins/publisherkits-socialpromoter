@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.58.2
+Stable tag: 1.59.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,11 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.59.0 =
+* New (Pro): You can now post to LinkedIn through your own LinkedIn app instead of the shared PublisherKits one. Enter a Client ID and Secret on the Platforms screen and your site uses its own LinkedIn API allowance rather than one shared with every other site running this plugin. Leave both blank and nothing changes: the shared app stays, with no setup, exactly as before. Both fields are needed before your own app is used, and your existing connections keep working untouched.
+* New: SocialPromoter may ask you to leave a WordPress.org review, but only after you have actually had some success with it, and never more than once a fortnight. Every answer is remembered, including "do not ask again", and the second "maybe later" is treated as never. No incentive, no gating, no tracking.
+* Fix: The WordPress.org listing now shows PublisherKits as the author, which is the account that publishes it.
 
 = 1.58.2 =
 * Fix: On sites where another plugin changes PHP's default timezone away from UTC, scheduled posts were sent early or late by the timezone's offset - an hour early during British Summer Time where it was set to Europe/London. Every stored time is now read explicitly as UTC. On update, posts already scheduled with the wrong time are moved back to their correct time automatically.

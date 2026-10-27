@@ -1,0 +1,23 @@
+/* Review Prompt - room for the module's own dismiss link, which reuses core's
+   .notice-dismiss look without core's client-side-only behaviour. */
+.bwdrp-notice {
+	position: relative;
+	padding-right: 38px;
+}
+
+.bwdrp-notice .bwdrp-actions .button {
+	margin-right: 8px;
+}
+
+.bwdrp-notice .bwdrp-never {
+	display: inline-block;
+	line-height: 2.15384615;
+}
+
+.bwdrp-notice a.notice-dismiss {
+	text-decoration: none;
+}
+
+.bwdrp-notice .bwdrp-help {
+	color: #50575e;
+}

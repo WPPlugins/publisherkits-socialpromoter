@@ -43,18 +43,36 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
         return 3000;
     }
 
-    /** @return string */
+    /**
+     * Relay by default; 'oauth2' once a Pro site has entered its own app.
+     *
+     * The shared PublisherKits relay app sits on LinkedIn's Development tier,
+     * which is 500 API calls per APP per 24 hours - shared across every install
+     * of this plugin, not per site. That is fine for a handful of sites and
+     * cannot support a distributed product: it would fail for everyone at once,
+     * silently, whenever the last site of the day tipped it over. Our Standard
+     * tier request was refused (app 245500365, Oct 2026) and LinkedIn does not
+     * allow re-applying with the same app.
+     *
+     * So Pro sites may supply their own LinkedIn app and get their own quota.
+     * The relay stays for everyone else.
+     *
+     * @return string
+     */
     public function get_auth_type() {
-        return 'relay';
+        /** Premium may switch this to 'oauth2'. Absent from the free build. */
+        return (string) apply_filters( 'pkits_sp_linkedin_auth_type', 'relay' );
     }
 
     /**
-     * LinkedIn uses a shared PublisherKits relay app - no credentials needed.
+     * No credentials by default - the shared relay needs none.
+     *
+     * Pro adds Client ID and Client Secret fields through the filter.
      *
      * @return array
      */
     public function get_credential_fields() {
-        return array();
+        return (array) apply_filters( 'pkits_sp_linkedin_credential_fields', array() );
     }
 
     /** @return string */
@@ -252,12 +270,6 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
         );
     }
 
-    /**
-     * Get organization pages administered by the authenticated user.
-     *
-     * @param string $access_token Valid access token.
-     * @return array|WP_Error Array of pages, or WP_Error.
-     */
     private function get_admin_pages( $access_token ) {
         $response = wp_remote_get( self::REST_BASE . 'organizationAcls?q=roleAssignee&state=APPROVED', array(
             'headers' => $this->get_rest_headers( $access_token, true ),

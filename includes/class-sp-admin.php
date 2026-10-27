@@ -303,15 +303,6 @@ class PKITS_SP_Admin {
         exit;
     }
 
-    /**
-     * Process the LinkedIn relay callback.
-     *
-     * The PublisherKits relay exchanges the OAuth code. Older relays returned the
-     * encoded accounts payload in the browser URL. The current relay returns a
-     * short ticket, then this site exchanges that ticket server-to-server.
-     *
-     * @return void
-     */
     public function process_linkedin_relay_callback() {
         if ( !current_user_can( 'manage_options' ) ) {
             wp_die( esc_html__( 'Permission denied.', 'publisherkits-socialpromoter' ) );
@@ -529,7 +520,19 @@ class PKITS_SP_Admin {
                 }
                 break;
             case 'linkedin':
-                // LinkedIn uses the PublisherKits relay — no local credentials needed.
+                $li_connector = new PKITS_SP_Connector_LinkedIn();
+                // 'oauth2' only when BOTH halves of an own app are stored, so a
+                // blank or half-filled form falls through to the relay below.
+                if ( 'oauth2' === $li_connector->get_auth_type() ) {
+                    $li_creds = PKITS_SP_Accounts::get_app_credentials( 'linkedin' );
+                    $li_state = 'linkedin_' . wp_generate_password( 16, false );
+                    set_transient( 'pkits_sp_oauth_state_' . md5( $li_state ), 'linkedin', 15 * MINUTE_IN_SECONDS );
+                    $li_auth_url = $li_connector->get_auth_url( $li_creds['client_id'], self::callback_url(), $li_state );
+                    wp_redirect( esc_url_raw( $li_auth_url ) );
+                    // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+                    exit;
+                }
+                // Shared PublisherKits relay - no local credentials needed.
                 // Redirect to the relay which handles the full OAuth flow.
                 $nonce = wp_generate_password( 24, false );
                 set_transient( 'pkits_sp_li_nonce_' . $nonce, '1', 15 * MINUTE_IN_SECONDS );

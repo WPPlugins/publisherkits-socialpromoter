@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.58.2
+ * Version:     1.59.0
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.58.2' );
+    define( 'PKITS_SP_VERSION', '1.59.0' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -148,6 +148,16 @@ register_deactivation_hook( __FILE__, array('PKITS_SP_LinkedIn_Tokens', 'unsched
  */
 require_once PKITS_SP_DIR . 'includes/class-sp-support-copilot-boot.php';
 PKITS_SP_Support_Copilot_Boot::register();
+/*
+ * WordPress.org review prompt (the shared BWD module, vendored in
+ * includes/review-prompt/), in both builds and identical in each, required here
+ * at file scope - above the paid-edition block, for the same reason as the
+ * Copilot - so it takes part in the module's newest-wins negotiation at
+ * plugins_loaded. It asks once the user has had a real success, and every answer
+ * is stored, so a dismissed ask never comes back.
+ */
+require_once PKITS_SP_DIR . 'includes/class-sp-review-prompt-boot.php';
+PKITS_SP_Review_Prompt_Boot::register();
 require_once PKITS_SP_DIR . 'includes/class-sp-core.php';
 // Boot the bundled PK Core explicitly on activation: activation can fire
 // without a fresh plugins_loaded for the activating plugin, so the
@@ -201,6 +211,9 @@ add_action( 'init', 'pkits_sp_cleanup_bespoke_ai', 1 );
  * @return void
  */
 function pkits_sp_uninstall_cleanup() {
+    // The review prompt's first-seen record and this plugin's own stored answers.
+    require_once PKITS_SP_DIR . 'includes/class-sp-review-prompt-boot.php';
+    PKITS_SP_Review_Prompt_Boot::uninstall();
     // Always clear ephemeral, regenerable transients.
     delete_transient( 'pkits_sp_admin_notice' );
     delete_transient( 'pksp_ai_models' );
