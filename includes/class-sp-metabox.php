@@ -80,7 +80,7 @@ class PKITS_SP_Metabox {
         $template = ( isset( $settings['copy_template'] ) && '' !== $settings['copy_template'] ? $settings['copy_template'] : '{post_title} {post_url}' );
         $post_url = (string) (( get_permalink( (int) $post_id ) ?: '' ));
         $post_title = html_entity_decode( (string) get_the_title( (int) $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-        $site_name = (string) get_bloginfo( 'name' );
+        $site_name = PKITS_SP_Accounts::site_name();
         return str_replace( array('{post_title}', '{post_url}', '{site_name}'), array($post_title, $post_url, $site_name), (string) $template );
     }
 
@@ -170,18 +170,8 @@ class PKITS_SP_Metabox {
                 return 'failed' === $i->status;
             } ) );
             $now_ts = time();
-            $names = array(
-                'x'        => 'X',
-                'linkedin' => 'LinkedIn',
-                'facebook' => 'Facebook',
-                'bluesky'  => 'Bluesky',
-            );
-            $order = array(
-                'x',
-                'linkedin',
-                'facebook',
-                'bluesky'
-            );
+            $names = PKITS_SP_Platform_Registry::get_labels();
+            $order = PKITS_SP_Platform_Registry::get_slugs();
             // Channel-name lists for a send, grouped by status in a stable order.
             $describe = function ( $g ) use($names, $order) {
                 $by = array(
@@ -387,14 +377,16 @@ class PKITS_SP_Metabox {
             esc_html_e( 'Post to:', 'publisherkits-socialpromoter' );
             ?></strong>
 					<?php 
+            $platform_labels = PKITS_SP_Platform_Registry::get_badges();
+            ?>
+					<?php 
             foreach ( $accounts as $storage_id => $account ) {
                 ?>
 						<?php 
-                $platform_labels = array(
-                    'x'        => 'X',
-                    'facebook' => 'FB',
-                    'linkedin' => 'in',
-                );
+                // Was a literal map rebuilt on every iteration, listing
+                // only the first three platforms: a Bluesky account
+                // fell through to strtoupper() and rendered "BLUESKY"
+                // next to "X", "FB" and "in".
                 $platform_label = ( isset( $platform_labels[$account['platform']] ) ? $platform_labels[$account['platform']] : strtoupper( $account['platform'] ) );
                 ?>
 						<label class="pkits-sp-account-check">
@@ -546,6 +538,17 @@ class PKITS_SP_Metabox {
         $results = array();
         $poster = new PKITS_SP_Poster();
         $queue = new PKITS_SP_Queue();
+        // Refuse the whole batch up front when the article is not public. The
+        // poster would refuse each send anyway, but one plain sentence about
+        // the article beats one "post failed" per channel, which reads as the
+        // platforms refusing and sends the editor to check the connections.
+        $hold_notice = PKITS_SP_Queue::hold_notice( $post_id, '', 'now' );
+        if ( '' !== $hold_notice ) {
+            wp_send_json_error( array(
+                'message' => $hold_notice,
+                'held'    => true,
+            ) );
+        }
         // Posting now takes over the story. Cancel any pending send already
         // queued for this post (for example an auto-scheduled one created when
         // the post was published) so it cannot fire as a duplicate.

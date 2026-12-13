@@ -120,7 +120,16 @@ class PKITS_SP_Connector_Facebook implements PKITS_SP_Connector_Interface {
         // "Invalid Scopes". Sites whose Facebook app HAS added read_insights can
         // opt in via this filter (return the string with ',read_insights' appended)
         // to light up impressions on the pages they administer.
-        $scope = apply_filters( 'pkits_sp_facebook_scopes', 'pages_manage_posts,pages_read_engagement,pages_show_list' );
+        // business_management is required for Pages owned by a Meta business
+        // portfolio. /me/accounts returns ONLY Pages where the user holds a
+        // classic Page role; a Page owned by a portfolio, where the user's
+        // access comes via that portfolio, is absent from it and reachable
+        // only through /me/businesses -> /{business}/owned_pages, which needs
+        // this scope. Measured 2026-11-15: /me/accounts returned HTTP 200 with
+        // {"data":[]} for a valid user token whose owner administers the Page,
+        // which surfaced as "No Facebook Pages found" and looks nothing like a
+        // missing permission. See get_pages_via_businesses().
+        $scope = apply_filters( 'pkits_sp_facebook_scopes', 'pages_manage_posts,pages_read_engagement,pages_show_list,business_management' );
         $params = array(
             'client_id'     => $app_id,
             'redirect_uri'  => $redirect_uri,
@@ -196,11 +205,22 @@ class PKITS_SP_Connector_Facebook implements PKITS_SP_Connector_Interface {
             return $pages_response;
         }
         $pages_data = json_decode( wp_remote_retrieve_body( $pages_response ), true );
-        if ( empty( $pages_data['data'] ) ) {
-            return new WP_Error('fb_no_pages', 'No Facebook Pages found. Make sure the connected account manages at least one Page.');
+        $pages = ( !empty( $pages_data['data'] ) ? $pages_data['data'] : array() );
+        // An empty /me/accounts is NOT proof that the user administers no Page:
+        // business-portfolio-owned Pages never appear there. Fall back to the
+        // business route before giving up, or every Page owned by a portfolio
+        // reports "No Facebook Pages found" with a healthy HTTP 200 behind it.
+        if ( empty( $pages ) ) {
+            $pages = $this->get_pages_via_businesses( $user_token );
+            if ( is_wp_error( $pages ) ) {
+                return $pages;
+            }
+        }
+        if ( empty( $pages ) ) {
+            return new WP_Error('fb_no_pages', 'No Facebook Pages found. Make sure the connected account manages at least one Page, or that your Facebook app has the business_management permission if the Page is owned by a business portfolio.');
         }
         $accounts = array();
-        foreach ( $pages_data['data'] as $page ) {
+        foreach ( $pages as $page ) {
             if ( empty( $page['id'] ) || empty( $page['access_token'] ) ) {
                 continue;
             }
@@ -215,6 +235,84 @@ class PKITS_SP_Connector_Facebook implements PKITS_SP_Connector_Interface {
             );
         }
         return $accounts;
+    }
+
+    /**
+     * Enumerate Pages through the user's business portfolios.
+     *
+     * /me/accounts lists only Pages where the user holds a classic Page role.
+     * A Page owned by a Meta business portfolio, where the user's access is
+     * granted through that portfolio, is absent from it - so a user who plainly
+     * administers the Page gets {"data":[]} and HTTP 200. This walks
+     * /me/businesses -> /{business}/owned_pages instead, then fetches each
+     * Page's own access token, which owned_pages does not return.
+     *
+     * Returns an array shaped like /me/accounts entries (id, name, category,
+     * access_token) so the caller can treat both sources identically. Pages
+     * whose token cannot be fetched are skipped rather than failing the whole
+     * connect: one inaccessible Page in a portfolio must not block the rest.
+     *
+     * @param string $user_token Long-lived user access token.
+     * @return array|WP_Error Page entries, or WP_Error on a hard API failure.
+     */
+    private function get_pages_via_businesses( $user_token ) {
+        $biz_response = wp_remote_get( self::GRAPH_BASE . self::GRAPH_VERSION . '/me/businesses?fields=id,name&access_token=' . rawurlencode( $user_token ), array(
+            'timeout' => 20,
+        ) );
+        if ( is_wp_error( $biz_response ) ) {
+            return $biz_response;
+        }
+        $biz_data = json_decode( wp_remote_retrieve_body( $biz_response ), true );
+        // A permission error here is the common case when the app has not been
+        // granted business_management, and it is the actionable one: say so
+        // rather than letting it fall through to "no Pages found".
+        if ( isset( $biz_data['error']['message'] ) ) {
+            return new WP_Error('fb_business_lookup_failed', esc_html( 'Could not read your Facebook business portfolios: ' . $biz_data['error']['message'] . ' Reconnect and approve the business_management permission, or add the Page directly to your Facebook account.' ));
+        }
+        if ( empty( $biz_data['data'] ) ) {
+            return array();
+        }
+        $pages = array();
+        foreach ( $biz_data['data'] as $business ) {
+            if ( empty( $business['id'] ) ) {
+                continue;
+            }
+            $owned_response = wp_remote_get( self::GRAPH_BASE . self::GRAPH_VERSION . '/' . rawurlencode( $business['id'] ) . '/owned_pages?fields=id,name,category&limit=100&access_token=' . rawurlencode( $user_token ), array(
+                'timeout' => 20,
+            ) );
+            if ( is_wp_error( $owned_response ) ) {
+                continue;
+            }
+            $owned_data = json_decode( wp_remote_retrieve_body( $owned_response ), true );
+            if ( empty( $owned_data['data'] ) ) {
+                continue;
+            }
+            foreach ( $owned_data['data'] as $page ) {
+                if ( empty( $page['id'] ) ) {
+                    continue;
+                }
+                // owned_pages does not return a Page access token, so fetch it
+                // per Page. Without this the account would store the USER token
+                // and every post would fail with a permissions error.
+                $token_response = wp_remote_get( self::GRAPH_BASE . self::GRAPH_VERSION . '/' . rawurlencode( $page['id'] ) . '?fields=access_token&access_token=' . rawurlencode( $user_token ), array(
+                    'timeout' => 20,
+                ) );
+                if ( is_wp_error( $token_response ) ) {
+                    continue;
+                }
+                $token_data = json_decode( wp_remote_retrieve_body( $token_response ), true );
+                if ( empty( $token_data['access_token'] ) ) {
+                    continue;
+                }
+                $pages[] = array(
+                    'id'           => $page['id'],
+                    'name'         => ( isset( $page['name'] ) ? $page['name'] : $page['id'] ),
+                    'category'     => ( isset( $page['category'] ) ? $page['category'] : '' ),
+                    'access_token' => $token_data['access_token'],
+                );
+            }
+        }
+        return $pages;
     }
 
     /**

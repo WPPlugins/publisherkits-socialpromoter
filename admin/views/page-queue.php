@@ -171,6 +171,20 @@ if ( empty( $pending ) ) {
 							<div style="font-size:11px;color:#8a9ab0;margin-top:4px;max-width:260px;"><?php 
             echo esc_html( $item->error_message );
             ?></div>
+							<?php 
+        }
+        // A row already SENT whose article has since stopped being
+        // public: the post is live on the network and its link is
+        // dead. Computed live, so it clears itself when the article
+        // is published. See PKITS_SP_Publication_Watch.
+        $pkits_sp_row_warning = ( class_exists( 'PKITS_SP_Publication_Watch' ) ? PKITS_SP_Publication_Watch::row_warning( $item ) : '' );
+        if ( '' !== $pkits_sp_row_warning ) {
+            ?>
+							<div style="font-size:11px;color:#d63638;margin-top:4px;max-width:260px;font-weight:600;">
+								<span aria-hidden="true">&#9888;</span> <?php 
+            echo esc_html( $pkits_sp_row_warning );
+            ?>
+							</div>
 						<?php 
         }
         ?>

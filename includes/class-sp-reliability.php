@@ -308,9 +308,22 @@ class PKITS_SP_Reliability {
 				}
 				continue;
 			}
-			// A fire event that exists but is overdue is a cron problem, which
-			// the watchdog reports; only a MISSING event is re-armed here.
-			if ( ! wp_next_scheduled( PKITS_SP_Queue::CRON_HOOK, array( (int) $row->id ) ) ) {
+			// Re-arm whether the event is MISSING or merely sitting there
+			// overdue. Leaving an existing-but-overdue event to the watchdog
+			// cost real stories: on a busy site WP-Cron can starve an event
+			// (the 5-minute runner is killed by its timeout before it reaches
+			// the tail of the due list), so the event survives, never fires,
+			// and the row is expired 24 hours later with attempts = 0 and
+			// nothing in any log. Seven HRreview sends died this way between
+			// 12 Nov and 3 Dec 2026. Re-arming an overdue event is harmless:
+			// claim_for_sending() is the single guard against a double send.
+			$cargs    = array( (int) $row->id );
+			$existing = wp_next_scheduled( PKITS_SP_Queue::CRON_HOOK, $cargs );
+			if ( $existing && $existing < ( $now - self::OVERDUE_AFTER ) ) {
+				wp_unschedule_event( $existing, PKITS_SP_Queue::CRON_HOOK, $cargs );
+				$existing = false;
+			}
+			if ( ! $existing ) {
 				if ( self::arm( (int) $row->id, $now ) ) {
 					++$out['rearmed_pending'];
 				} else {
@@ -738,6 +751,12 @@ class PKITS_SP_Reliability {
 			foreach ( PKITS_SP_LinkedIn_Tokens::findings( $now ) as $f ) {
 				$f['source'] = 'linkedin_tokens';
 				$out[]       = $f;
+			}
+		}
+
+		if ( class_exists( 'PKITS_SP_Publication_Watch' ) ) {
+			foreach ( PKITS_SP_Publication_Watch::findings( $now ) as $f ) {
+				$out[] = $f;
 			}
 		}
 

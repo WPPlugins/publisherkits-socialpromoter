@@ -55,6 +55,67 @@ class PKITS_SP_Admin {
     }
 
     /**
+     * Pinterest's OAuth callback URL.
+     *
+     * Pinterest refuses to register a redirect URI carrying a query string
+     * ("Redirect URIs cannot contains params"), so the shared
+     * admin.php?page=... callback every other platform uses cannot be
+     * registered for it at all. A REST route is the one param-free URL
+     * WordPress offers.
+     *
+     * This needs pretty permalinks: with plain permalinks rest_url() returns
+     * ?rest_route=..., which Pinterest refuses for the same reason.
+     *
+     * @return string
+     */
+    public static function pinterest_callback_url() {
+        return rest_url( 'pkits-sp/v1/pinterest/callback' );
+    }
+
+    /**
+     * Whether this site can produce a callback URL Pinterest will accept.
+     *
+     * @return bool
+     */
+    public static function pinterest_callback_is_usable() {
+        return '' !== (string) get_option( 'permalink_structure' );
+    }
+
+    /**
+     * Register REST routes.
+     *
+     * @return void
+     */
+    public function register_rest_routes() {
+        register_rest_route( 'pkits-sp/v1', '/pinterest/callback', array(
+            'methods'             => 'GET',
+            'callback'            => array($this, 'rest_pinterest_callback'),
+            'permission_callback' => '__return_true',
+        ) );
+    }
+
+    /**
+     * Receive Pinterest's OAuth redirect and hand off to the admin screen.
+     *
+     * @param WP_REST_Request $request Request.
+     * @return void
+     */
+    public function rest_pinterest_callback( $request ) {
+        $state = sanitize_text_field( (string) $request->get_param( 'state' ) );
+        $code = sanitize_text_field( (string) $request->get_param( 'code' ) );
+        $target = admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' );
+        if ( '' !== $state && '' !== $code && 0 === strpos( $state, 'pinterest_' ) && !empty( get_transient( 'pkits_sp_oauth_state_' . md5( $state ) ) ) ) {
+            // The code is parked in a transient rather than appended to the
+            // redirect, so it never reaches browser history, a proxy log or a
+            // referrer header. Short-lived: it is spent seconds later.
+            set_transient( 'pkits_sp_pinterest_code_' . md5( $state ), $code, 5 * MINUTE_IN_SECONDS );
+            $target = add_query_arg( 'pkits_sp_pinterest_state', rawurlencode( $state ), $target );
+        }
+        wp_safe_redirect( $target );
+        exit;
+    }
+
+    /**
      * Register admin menus.
      *
      * SocialPromoter registers as its own top-level menu with Accounts,
@@ -177,6 +238,18 @@ class PKITS_SP_Admin {
             $this->process_x_callback();
             return;
         }
+        // Pinterest returns via the REST relay (it will not accept a redirect
+        // URI with a query string), so it arrives carrying a state handle
+        // only, with the code parked in a transient.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        if ( !empty( $_GET['pkits_sp_pinterest_state'] ) ) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $pin_state = sanitize_text_field( wp_unslash( $_GET['pkits_sp_pinterest_state'] ) );
+            $pin_code = get_transient( 'pkits_sp_pinterest_code_' . md5( $pin_state ) );
+            delete_transient( 'pkits_sp_pinterest_code_' . md5( $pin_state ) );
+            $this->process_pinterest_callback( $pin_state, (string) $pin_code );
+            return;
+        }
         // Facebook OAuth 2.0 callback.
         if ( !empty( $_GET['code'] ) && !empty( $_GET['state'] ) ) {
             $state = sanitize_text_field( wp_unslash( $_GET['state'] ) );
@@ -297,6 +370,67 @@ class PKITS_SP_Admin {
             set_transient( 'pkits_sp_admin_notice', array(
                 'type'    => 'success',
                 'message' => $count . ' Facebook Page(s) connected.',
+            ), 60 );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+        exit;
+    }
+
+    /**
+     * Process the Pinterest OAuth 2.0 callback.
+     *
+     * Mirrors process_facebook_callback(). The one difference worth noting is
+     * that Pinterest returns a single account carrying its board list, not one
+     * record per destination: see PKITS_SP_Connector_Pinterest for why pinning
+     * one link to many boards is a spam signal rather than wider reach.
+     *
+     * @param string $state OAuth state value from the callback.
+     * @return void
+     */
+    private function process_pinterest_callback( $state, $code ) {
+        $stored_state = get_transient( 'pkits_sp_oauth_state_' . md5( $state ) );
+        if ( empty( $stored_state ) ) {
+            set_transient( 'pkits_sp_admin_notice', array(
+                'type'    => 'error',
+                'message' => 'OAuth session expired. Please try connecting again.',
+            ), 60 );
+            wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+            exit;
+        }
+        delete_transient( 'pkits_sp_oauth_state_' . md5( $state ) );
+        $creds = PKITS_SP_Accounts::get_app_credentials( 'pinterest' );
+        // The connector file is stripped from the free build (@fs_premium_only), so
+        // this is a fatal error rather than a no-op if the class is missing. Never
+        // reachable in a Pro build; cheap insurance against a stripping change.
+        if ( !class_exists( 'PKITS_SP_Connector_Pinterest' ) ) {
+            set_transient( 'pkits_sp_admin_notice', array(
+                'type'    => 'error',
+                'message' => __( 'Pinterest is a Pro feature.', 'publisherkits-socialpromoter' ),
+            ), 60 );
+            wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+            exit;
+        }
+        $connector = new PKITS_SP_Connector_Pinterest();
+        $accounts = $connector->get_accounts(
+            $creds['app_id'],
+            $creds['app_secret'],
+            $code,
+            self::pinterest_callback_url()
+        );
+        if ( is_wp_error( $accounts ) ) {
+            set_transient( 'pkits_sp_admin_notice', array(
+                'type'    => 'error',
+                'message' => 'Pinterest connection failed: ' . $accounts->get_error_message(),
+            ), 60 );
+        } else {
+            $boards = 0;
+            foreach ( $accounts as $account ) {
+                PKITS_SP_Accounts::save( $account );
+                $boards = ( isset( $account['boards'] ) ? count( $account['boards'] ) : 0 );
+            }
+            set_transient( 'pkits_sp_admin_notice', array(
+                'type'    => 'success',
+                'message' => sprintf( 'Pinterest connected (%d board(s) found). Choose the board to pin to on this page.', $boards ),
             ), 60 );
         }
         wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
@@ -475,7 +609,11 @@ class PKITS_SP_Admin {
         }
         check_admin_referer( 'pkits_sp_save_credentials' );
         $platform = sanitize_key( wp_unslash( $_POST['pkits_sp_platform'] ?? '' ) );
-        if ( !in_array( $platform, PKITS_SP_Accounts::PLATFORMS, true ) ) {
+        // Validate against the registry, not a literal or the stale PLATFORMS
+        // const: a platform whose connector is not registered on this build
+        // (Pinterest in the free build) must be refused here, and one that IS
+        // registered must never be refused.
+        if ( !in_array( $platform, PKITS_SP_Platform_Registry::get_slugs(), true ) ) {
             wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts&pkits_error=1' ) );
             exit;
         }
@@ -519,6 +657,23 @@ class PKITS_SP_Admin {
                     exit;
                 }
                 break;
+            case 'pinterest':
+                $creds = array(
+                    'app_id'     => sanitize_text_field( wp_unslash( $_POST['app_id'] ?? '' ) ),
+                    'app_secret' => sanitize_text_field( wp_unslash( $_POST['app_secret'] ?? '' ) ),
+                    'sandbox'    => ( empty( $_POST['sandbox'] ) ? 0 : 1 ),
+                );
+                PKITS_SP_Accounts::save_app_credentials( 'pinterest', $creds );
+                if ( !empty( $creds['app_id'] ) && !empty( $creds['app_secret'] ) && class_exists( 'PKITS_SP_Connector_Pinterest' ) ) {
+                    $state = 'pinterest_' . wp_generate_password( 16, false );
+                    set_transient( 'pkits_sp_oauth_state_' . md5( $state ), 'pinterest', 15 * MINUTE_IN_SECONDS );
+                    $connector = new PKITS_SP_Connector_Pinterest();
+                    $auth_url = $connector->get_auth_url( $creds['app_id'], self::pinterest_callback_url(), $state );
+                    wp_redirect( esc_url_raw( $auth_url ) );
+                    // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+                    exit;
+                }
+                break;
             case 'linkedin':
                 $li_connector = new PKITS_SP_Connector_LinkedIn();
                 // 'oauth2' only when BOTH halves of an own app are stored, so a
@@ -553,6 +708,61 @@ class PKITS_SP_Admin {
         set_transient( 'pkits_sp_admin_notice', array(
             'type'    => 'success',
             'message' => 'Credentials saved.',
+        ), 60 );
+        wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+        exit;
+    }
+
+    /**
+     * Handle the Pinterest "Save board routing" form.
+     *
+     * Stores a term_id => board_id map on the account, plus the default board.
+     * Rows left on "use the default" are dropped rather than stored empty, so
+     * the map the resolver walks contains only real decisions - it short-
+     * circuits on the first match and an empty entry would just cost a loop.
+     *
+     * Submission order is preserved deliberately: the form lists categories
+     * most-used first, and that order IS the routing priority for a post that
+     * sits in several categories at once.
+     *
+     * @return void
+     */
+    public function handle_save_pinterest_boards() {
+        if ( !current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'publisherkits-socialpromoter' ) );
+        }
+        check_admin_referer( 'pkits_sp_save_pinterest_boards' );
+        $storage_id = ( isset( $_POST['pkits_sp_storage_id'] ) ? sanitize_key( wp_unslash( $_POST['pkits_sp_storage_id'] ) ) : '' );
+        if ( '' === $storage_id ) {
+            wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
+            exit;
+        }
+        $default_board = ( isset( $_POST['pkits_sp_default_board'] ) ? sanitize_text_field( wp_unslash( $_POST['pkits_sp_default_board'] ) ) : '' );
+        $raw_map = ( isset( $_POST['pkits_sp_board_map'] ) ? wp_unslash( $_POST['pkits_sp_board_map'] ) : array() );
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $map = array();
+        foreach ( (array) $raw_map as $term_id => $board_id ) {
+            $board_id = sanitize_text_field( $board_id );
+            $term_id = (int) $term_id;
+            if ( $term_id > 0 && '' !== $board_id ) {
+                $map[$term_id] = $board_id;
+            }
+        }
+        PKITS_SP_Accounts::update_fields( $storage_id, array(
+            'default_board_id' => $default_board,
+            'board_map'        => $map,
+        ) );
+        $mapped = count( $map );
+        /* translators: %d: number of categories routed to a specific board */
+        $routing_message = sprintf( _n(
+            'Board routing saved. %d category has its own board.',
+            'Board routing saved. %d categories have their own board.',
+            $mapped,
+            'publisherkits-socialpromoter'
+        ), $mapped );
+        set_transient( 'pkits_sp_admin_notice', array(
+            'type'    => 'success',
+            'message' => $routing_message,
         ), 60 );
         wp_safe_redirect( admin_url( 'admin.php?page=publisherkits-socialpromoter-accounts' ) );
         exit;

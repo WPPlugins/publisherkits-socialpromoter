@@ -850,7 +850,7 @@ echo wp_json_encode( esc_html__( 'My Example Post Title', 'publisherkits-socialp
 echo wp_json_encode( home_url( '/example-post/' ) );
 ?> )
 			.replace( /\{site_name\}/g,  <?php 
-echo wp_json_encode( get_bloginfo( 'name' ) );
+echo wp_json_encode( PKITS_SP_Accounts::site_name() );
 ?> );
 	}
 	t.addEventListener( 'input', update );

@@ -60,6 +60,27 @@ class PKITS_SP_Core {
         PKITS_SP_Platform_Registry::register( new PKITS_SP_Connector_Facebook() );
         PKITS_SP_Platform_Registry::register( new PKITS_SP_Connector_LinkedIn() );
         PKITS_SP_Platform_Registry::register( new PKITS_SP_Connector_Bluesky() );
+        // Pinterest is Pro, so its file is stripped from the free build. Registering
+        // it unguarded fatals the whole plugin there on a class that was removed on
+        // purpose - the free-build half of the 23 Nov 2026 breakage. The four above
+        // are free-tier and always present, so only this one needs the guard.
+        //
+        // Both halves of that guard are load-bearing, and they answer different
+        // questions. class_exists() asks whether this is the premium BUILD, which is
+        // what stops the free build fatalling. PKITS_SP_PRO asks whether this site
+        // may USE premium code right now - an active licence, a trial, or the estate
+        // override. A premium build whose licence has lapsed passes the first and
+        // fails the second, and until 12 Dec 2026 it kept Pinterest while every other
+        // Pro feature switched itself off, because Pinterest was the one Pro feature
+        // gated on build type alone (~30 other call sites test PKITS_SP_PRO).
+        // Leaving it unregistered puts such a site in exactly the shape the free build
+        // is already in, which is the only shape the rest of the plugin is written to
+        // tolerate: every derived list - get_labels(), get_badges(), get_char_limits(),
+        // filter_known() - reads the registry, so one guard removes it everywhere at
+        // once rather than leaving a half-present platform behind.
+        if ( class_exists( 'PKITS_SP_Connector_Pinterest' ) && defined( 'PKITS_SP_PRO' ) && PKITS_SP_PRO ) {
+            PKITS_SP_Platform_Registry::register( new PKITS_SP_Connector_Pinterest() );
+        }
         $this->admin = new PKITS_SP_Admin();
         $this->metabox = new PKITS_SP_Metabox();
         $this->queue = new PKITS_SP_Queue();
@@ -113,6 +134,10 @@ class PKITS_SP_Core {
         $this->queue->register_hooks();
         // Nudge system.
         $this->nudge->register_hooks();
+        // Pinterest's OAuth callback. Registered OUTSIDE the is_admin() block on
+        // purpose: a REST request is not an admin request, so inside it the route
+        // would never exist and every Pinterest connection would 404.
+        add_action( 'rest_api_init', array($this->admin, 'register_rest_routes') );
         // Admin.
         if ( is_admin() ) {
             add_action( 'admin_menu', array($this->admin, 'register_menus') );
@@ -126,6 +151,7 @@ class PKITS_SP_Core {
             add_action( 'admin_post_pkits_sp_reconnect_account', array($this->admin, 'handle_reconnect_account') );
             add_action( 'admin_post_pkits_sp_bluesky_connect', array($this->admin, 'handle_bluesky_connect') );
             add_action( 'admin_post_pkits_sp_save_active_accounts', array($this->admin, 'handle_save_active_accounts') );
+            add_action( 'admin_post_pkits_sp_save_pinterest_boards', array($this->admin, 'handle_save_pinterest_boards') );
             add_action( 'admin_post_pkits_sp_cancel_queue_item', array($this->admin, 'handle_cancel_queue_item') );
             add_action( 'admin_post_pkits_sp_save_settings', array($this->admin, 'handle_save_settings') );
             // Metabox - registration on add_meta_boxes, AJAX on admin_init.

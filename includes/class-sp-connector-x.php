@@ -297,8 +297,10 @@ class PKITS_SP_Connector_X implements PKITS_SP_Connector_Interface {
         $image_data = null
     ) {
         $url = self::API_BASE . 'tweets';
+        // Accounts without X Premium are refused (403) above 280 weighted
+        // characters, so fit the copy here, like the Bluesky connector does.
         $payload = array(
-            'text' => $text,
+            'text' => self::fit_text( $text ),
         );
         // Upload image if provided and attach media_id.
         $image_error = '';
@@ -356,6 +358,156 @@ class PKITS_SP_Connector_X implements PKITS_SP_Connector_Interface {
             $result['_image_error'] = $image_error;
         }
         return $result;
+    }
+
+    /**
+     * Weighted length X allows for an account without X Premium.
+     */
+    const MAX_WEIGHTED_LENGTH = 280;
+
+    /**
+     * Weight X gives every link, whatever its real length (t.co wrapping).
+     */
+    const URL_WEIGHT = 23;
+
+    /**
+     * Links X counts as 23: http(s) URLs and bare domains such as hr.zone/path.
+     * Treating a dotted word as a link can only over-count, which is safe.
+     */
+    const URL_PATTERN = '~(?:https?://\\S+|(?<![\\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?:/\\S*)?)~i';
+
+    /**
+     * Fit post text inside X's 280-character limit.
+     *
+     * Text that already fits is returned unchanged. Longer text keeps its last
+     * link (moved to the end if it was not there) and loses words from the end
+     * of the wording, with an ellipsis, until the whole post fits.
+     *
+     * @param string $text Post text.
+     * @return string
+     */
+    public static function fit_text( $text ) {
+        $text = trim( (string) $text );
+        if ( self::weighted_length( $text ) <= self::MAX_WEIGHTED_LENGTH ) {
+            return $text;
+        }
+        $link = '';
+        if ( preg_match_all(
+            self::URL_PATTERN,
+            $text,
+            $m,
+            PREG_OFFSET_CAPTURE
+        ) ) {
+            $last = end( $m[0] );
+            $link = $last[0];
+            $text = substr( $text, 0, $last[1] ) . substr( $text, $last[1] + strlen( $link ) );
+            $text = trim( preg_replace( '/[ \\t]+/', ' ', $text ) );
+        }
+        $budget = self::MAX_WEIGHTED_LENGTH - (( '' !== $link ? self::URL_WEIGHT + 1 : 0 ));
+        // Hashtags are appended after the wording, so give them up first, last
+        // one first, before cutting into what the editor wrote.
+        while ( self::weighted_length( $text ) > $budget && preg_match( '/^(.*?)\\s*#\\w+$/su', $text, $hm ) ) {
+            $text = rtrim( $hm[1] );
+        }
+        $text = self::truncate_weighted( $text, $budget );
+        if ( '' === $link ) {
+            return $text;
+        }
+        return ( '' !== $text ? $text . ' ' . $link : $link );
+    }
+
+    /**
+     * Length of text as X counts it: each link 23, most Latin and punctuation
+     * 1, everything else (emoji, CJK, symbols such as the ellipsis) 2.
+     *
+     * @param string $text Text.
+     * @return int
+     */
+    public static function weighted_length( $text ) {
+        $text = (string) $text;
+        $length = 0;
+        $text = preg_replace_callback( self::URL_PATTERN, function () use(&$length) {
+            $length += self::URL_WEIGHT;
+            return '';
+        }, $text );
+        if ( '' === $text ) {
+            return $length;
+        }
+        foreach ( preg_split(
+            '//u',
+            $text,
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        ) as $char ) {
+            $length += self::char_weight( mb_ord( $char, 'UTF-8' ) );
+        }
+        return $length;
+    }
+
+    /**
+     * Weight of one code point, from X's published counting ranges.
+     *
+     * @param int $code Unicode code point.
+     * @return int
+     */
+    private static function char_weight( $code ) {
+        if ( $code <= 4351 || $code >= 8192 && $code <= 8205 || $code >= 8208 && $code <= 8223 || $code >= 8242 && $code <= 8247 ) {
+            return 1;
+        }
+        return 2;
+    }
+
+    /**
+     * Cut text at a word boundary so it, plus an ellipsis, fits the budget.
+     *
+     * @param string $text   Text without the kept link.
+     * @param int    $budget Weighted characters available.
+     * @return string
+     */
+    private static function truncate_weighted( $text, $budget ) {
+        if ( self::weighted_length( $text ) <= $budget ) {
+            return $text;
+        }
+        $ellipsis = '…';
+        // One extra for the space that keeps the ellipsis off a link.
+        $room = $budget - self::weighted_length( $ellipsis ) - 1;
+        if ( $room <= 0 ) {
+            return '';
+        }
+        $kept = '';
+        foreach ( preg_split(
+            '/(\\s+)/u',
+            $text,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY
+        ) as $piece ) {
+            if ( self::weighted_length( $kept . $piece ) > $room ) {
+                break;
+            }
+            $kept .= $piece;
+        }
+        $kept = rtrim( $kept, " \t\n\r,;:-–—" );
+        // A single word longer than the room: cut it by characters instead.
+        if ( '' === $kept ) {
+            foreach ( preg_split(
+                '//u',
+                $text,
+                -1,
+                PREG_SPLIT_NO_EMPTY
+            ) as $char ) {
+                if ( self::weighted_length( $kept . $char ) > $room ) {
+                    break;
+                }
+                $kept .= $char;
+            }
+        }
+        // Glued to a link the ellipsis would become part of the URL.
+        $tail = preg_split( '/\\s+/u', $kept );
+        $tail = end( $tail );
+        if ( preg_match( self::URL_PATTERN, (string) $tail, $um ) && $um[0] === $tail ) {
+            return $kept . ' ' . $ellipsis;
+        }
+        return $kept . $ellipsis;
     }
 
     /**

@@ -34,9 +34,17 @@ class PKITS_SP_Accounts {
 	/**
 	 * Valid platforms.
 	 *
+	 * DO NOT read this to decide whether a platform is valid - call
+	 * PKITS_SP_Platform_Registry::get_slugs() instead. A const cannot see the
+	 * registry, so this list went stale the moment Pinterest was added: the
+	 * credential-save handler validated against it and rejected the Pinterest
+	 * form before its own case could run, with nothing in the log to say why.
+	 * Kept only so an older caller does not fatal, and kept in step by hand.
+	 *
+	 * @deprecated Use PKITS_SP_Platform_Registry::get_slugs().
 	 * @var string[]
 	 */
-	const PLATFORMS = array( 'x', 'facebook', 'linkedin', 'bluesky' );
+	const PLATFORMS = array( 'x', 'facebook', 'linkedin', 'bluesky', 'pinterest' );
 
 	/**
 	 * Get all connected accounts.
@@ -121,6 +129,23 @@ class PKITS_SP_Accounts {
 	}
 
 	/**
+	 * The site name as plain text.
+	 *
+	 * WordPress keeps the stored blogname HTML-escaped, so get_bloginfo( 'name' )
+	 * returns it escaped too: "Pay & Benefits Professional" comes back as
+	 * "Pay &amp; Benefits Professional". Measured on payandbenefits.pro,
+	 * 17 Nov 2026: that made matches_host_site() fail (the entity normalised
+	 * to "payamp..."), so the brand's own Facebook Page was stored inactive
+	 * and nothing auto-posted. The same raw value reached {site_name} in post
+	 * text. Use this anywhere the name leaves WordPress or is compared.
+	 *
+	 * @return string
+	 */
+	public static function site_name() {
+		return html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	}
+
+	/**
 	 * Whether a connected account belongs to the site it is connected on.
 	 *
 	 * Strict: the account label must normalise to exactly this site's name,
@@ -132,7 +157,7 @@ class PKITS_SP_Accounts {
 	 * @return bool
 	 */
 	public static function matches_host_site( array $account ) {
-		$label = isset( $account['label'] ) ? (string) $account['label'] : '';
+		$label = isset( $account['label'] ) ? html_entity_decode( (string) $account['label'], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
 		// Strip the trailing type marker the connectors append, e.g. "(Company)".
 		$label = preg_replace( '/\s*\((?:company|page|profile|personal)\)\s*$/i', '', $label );
 
@@ -145,7 +170,7 @@ class PKITS_SP_Accounts {
 			return false;
 		}
 
-		$candidates = array( $normalise( get_bloginfo( 'name' ) ) );
+		$candidates = array( $normalise( self::site_name() ) );
 
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		if ( $host ) {
@@ -235,6 +260,13 @@ class PKITS_SP_Accounts {
 			if ( array_key_exists( 'active', $existing ) ) {
 				$encrypted['active'] = $existing['active'];
 			}
+		} elseif ( isset( $account['active'] ) ) {
+			// A connector that returns exactly ONE account - the one the operator
+			// deliberately authorised - can say so outright. The host-site rule
+			// below exists for platforms that hand back every page a user
+			// administers, and applying it to a single-account platform produced
+			// an account switched off that no control on the page could switch on.
+			$encrypted['active'] = empty( $account['active'] ) ? 0 : 1;
 		} else {
 			// New account: OFF unless it is this site's own page. Connecting
 			// LinkedIn returns every company page the user administers - 13 on

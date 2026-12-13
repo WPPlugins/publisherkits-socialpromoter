@@ -299,7 +299,7 @@ class PKITS_SP_Support_Copilot_Boot {
 		if ( class_exists( 'PKITS_SP_Accounts' ) && method_exists( 'PKITS_SP_Accounts', 'get_active_by_platform' ) ) {
 			$connected = array();
 			$total     = 0;
-			foreach ( array( 'x', 'linkedin', 'facebook', 'bluesky' ) as $platform ) {
+			foreach ( PKITS_SP_Platform_Registry::get_slugs() as $platform ) {
 				$accounts = (array) PKITS_SP_Accounts::get_active_by_platform( $platform );
 				$count    = count( $accounts );
 				if ( $count > 0 ) {

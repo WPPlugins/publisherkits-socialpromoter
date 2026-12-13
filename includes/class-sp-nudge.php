@@ -71,9 +71,9 @@ class PKITS_SP_Nudge {
 			return '';
 		}
 
-		$post_title     = (string) ( get_the_title( $post_id ) );
+		$post_title     = html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$post_permalink = (string) ( get_permalink( $post_id ) ?: '' );
-		$site_name      = (string) ( get_bloginfo( 'name' ) );
+		$site_name      = PKITS_SP_Accounts::site_name();
 
 		$resolved = str_replace(
 			array( '{post_title}', '{post_url}', '{site_name}' ),
@@ -194,7 +194,7 @@ class PKITS_SP_Nudge {
 		$post_title     = '';
 		$post_permalink = '';
 		if ( $post_id && get_post( $post_id ) ) {
-			$post_title     = (string) ( get_the_title( $post_id ) );
+			$post_title     = html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			$post_permalink = (string) ( get_permalink( $post_id ) ?: '' );
 		}
 

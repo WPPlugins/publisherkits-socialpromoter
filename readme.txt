@@ -4,7 +4,7 @@ Tags: social media, twitter, linkedin, facebook, post scheduler
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.59.0
+Stable tag: 1.60.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,34 @@ Yes — you can connect multiple accounts per platform (e.g. separate X accounts
 4. Settings: control the publish reminders, the post types they apply to, the roles that see them, and your default post copy.
 
 == Changelog ==
+
+= 1.60.1 =
+* Fixed: the Pinterest connector file was present in the free build. It was never loaded there, but it should not have been shipped at all. It is now removed from the free build, as every other Pro feature already was.
+
+= 1.60.0 =
+* New (Pro): Pinterest. Pin your posts to a Pinterest business account, with a different board for each category if you want one. Each post is pinned once, to one board, because Pinterest treats the same link pinned to many boards as spam.
+* Pinterest needs your own Pinterest app, created at developers.pinterest.com, rather than a shared one. See the Connecting Pinterest article in the documentation: the setup is longer than the other platforms and Pinterest has to approve your app before it will create real Pins.
+* Pinterest uses its own callback URL, shown on the Platforms screen, because Pinterest refuses any redirect URI containing a question mark. It requires pretty permalinks; the Platforms screen says so if yours are set to Plain.
+* Pinterest supports Pinterest's Sandbox, so you can set everything up and test it while your app is still on Trial access and cannot create real Pins.
+* Fixed: Pinterest is now switched off when the licence is off, not only in the free build.
+
+= 1.59.4 =
+* Fix (Pro): Automated posting now follows the posts-per-day and minimum-gap settings you save on the Automation screen. Since those settings became one block for all platforms, the engine had been ignoring them and using a fixed three posts a day, six hours apart, whatever the screen showed - while the calendar preview used your real settings, so the two disagreed. On a busy site this let the automation queue fall a week or more behind.
+* Fix (Pro): Posts queued together are now spread through the day at your minimum gap. Previously a batch queued at once could all take the same slot, so several posts went out together when the posting window opened and the channel was quiet for the rest of the day.
+* Fix: A scheduled post whose send task WordPress kept failing to run is now rescheduled by the 15-minute recovery check, instead of being left to expire unsent 24 hours later with nothing logged. On busy sites WordPress can run out of time before reaching every task due, so a task could be passed over again and again.
+
+= 1.59.3 =
+* Fix (Pro): Automated reposts now honour the per-class repost limits as documented. The number of times a post had already been shared was counted across every connected platform at once, while the limit is applied for each platform separately, so each limit was effectively divided by the number of platforms you post to. On a site posting to three platforms, a single news story used up its whole allowance of three the moment it was published, and could never be reposted; on four platforms it was over its limit before the first round finished. Evergreen posts were similarly reduced. Sharing cooldowns were counted the same way, so a post shared on one platform blocked the others. Both are now counted per platform.
+* Fix (Pro): The repost pool now includes posts signposted with any taxonomy. Only categories were read, so sites that signpost content classes with a custom taxonomy - a Content Type or similar - had most of their evergreen content silently excluded from reposting and never saw it reshared. Sites that signpost with categories are unaffected.
+* Fix (Pro): LinkedIn engagement statistics are collected again for company pages. The figures were read from an endpoint LinkedIn allows only for personal profiles, which refused every request for a company page, so no statistics were stored at all. Company pages now also record impressions, reach and link clicks, which were never available before.
+
+= 1.59.2 =
+* Fix: Posts to X are now fitted inside X's 280-character limit before they are sent. Hashtags and the tracked link are added after you write the text, so longer posts could reach 500 characters and more, and X refuses anything over 280 from an account without X Premium. Such posts failed outright. Now hashtags are dropped first, then the wording is shortened at a word with an ellipsis, and the link to your post is always kept. Posts that already fit are sent unchanged. Other platforms are unaffected.
+* Tweak (Pro): The Compose screen's image headline box now says that a saved headline is also used as the text of automated, repost and campaign posts, and the Automation screen's hint points to the Activity page and says where automated post text comes from.
+
+= 1.59.1 =
+* Fix: Connecting a Facebook Page owned by a Meta business portfolio no longer fails with "No Facebook Pages found". Facebook only lists Pages you hold a direct Page role on, so a Page your business portfolio owns was invisible even though you plainly administer it. SocialPromoter now looks through your business portfolios as well. Reconnect the Page and approve the extra permission Facebook asks for. Pages you connected before this are unaffected and keep working.
+* Fix (Pro): Automated posts, reposts and campaign posts now use the social headline you set for a post as the post text, as intended. Since 1.51.5 they had always used the full post title, and a headline written for the post reached only the branded image. Posts with no social headline still use the title. Posts already in the queue keep the text they were queued with.
 
 = 1.59.0 =
 * New (Pro): You can now post to LinkedIn through your own LinkedIn app instead of the shared PublisherKits one. Enter a Client ID and Secret on the Platforms screen and your site uses its own LinkedIn API allowance rather than one shared with every other site running this plugin. Leave both blank and nothing changes: the shared app stays, with no setup, exactly as before. Both fields are needed before your own app is used, and your existing connections keep working untouched.

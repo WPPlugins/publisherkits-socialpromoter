@@ -10,12 +10,11 @@ if ( !defined( 'ABSPATH' ) ) {
 }
 $connectors = PKITS_SP_Platform_Registry::get_all();
 $callback_url = PKITS_SP_Admin::callback_url();
-$platform_icons = array(
-    'x'        => 'X',
-    'facebook' => 'f',
-    'linkedin' => 'in',
-    'bluesky'  => 'BS',
-);
+// Pinterest will not register a redirect URI containing a query string, so it
+// gets its own param-free REST callback rather than the shared one.
+$pinterest_callback_url = PKITS_SP_Admin::pinterest_callback_url();
+$pinterest_callback_ok = PKITS_SP_Admin::pinterest_callback_is_usable();
+$platform_icons = PKITS_SP_Platform_Registry::get_badges();
 // Count connections for sidebar.
 $total_platforms = count( $connectors );
 $credential_based = array();
@@ -55,12 +54,12 @@ esc_html_e( 'Connect and manage your social accounts.', 'publisherkits-socialpro
 				<div class="pkits-sp-card-title">
 					<span style="font-size:16px;">&#128279;</span>
 					<?php 
-esc_html_e( 'Callback URL &mdash; one for every platform', 'publisherkits-socialpromoter' );
+esc_html_e( 'Callback URLs', 'publisherkits-socialpromoter' );
 ?>
 				</div>
 				<p style="font-size:12px;color:#1a2d4a;line-height:1.6;margin:0 0 8px;">
 					<?php 
-esc_html_e( 'This URL belongs to your site, not to any one platform. Every platform below uses this same URL, which is why it is shown here once rather than repeated on each card.', 'publisherkits-socialpromoter' );
+esc_html_e( 'These URLs belong to your site, not to any one platform. Most platforms share the first one, which is why it is shown here once rather than repeated on each card. Pinterest is the exception and has its own, below.', 'publisherkits-socialpromoter' );
 ?>
 				</p>
 				<div class="pkits-sp-callback-url-row">
@@ -91,6 +90,41 @@ esc_html_e( 'LinkedIn and Bluesky:', 'publisherkits-socialpromoter' );
 esc_html_e( 'nothing to do &mdash; they do not use it. LinkedIn connects through the shared PublisherKits app, and Bluesky uses an app password.', 'publisherkits-socialpromoter' );
 ?>
 				</p>
+
+				<p style="font-size:12px;color:#1a2d4a;line-height:1.6;margin:14px 0 6px;">
+					<strong><?php 
+esc_html_e( 'Pinterest uses a different URL:', 'publisherkits-socialpromoter' );
+?></strong>
+					<?php 
+esc_html_e( 'it refuses any redirect URI with a question mark in it, so it cannot use the one above. Add this one to your Pinterest app under Configure &rsaquo; Redirect URIs before you connect.', 'publisherkits-socialpromoter' );
+?>
+				</p>
+				<div class="pkits-sp-callback-url-row">
+					<span style="flex:1;"><?php 
+echo esc_html( $pinterest_callback_url );
+?></span>
+					<button type="button" class="pkits-sp-copy-url-btn" data-url="<?php 
+echo esc_attr( $pinterest_callback_url );
+?>">
+						&#9107; <?php 
+esc_html_e( 'Copy', 'publisherkits-socialpromoter' );
+?>
+					</button>
+				</div>
+				<?php 
+if ( !$pinterest_callback_ok ) {
+    ?>
+					<p style="font-size:12px;color:#b32d2e;line-height:1.6;margin:6px 0 0;">
+						<strong><?php 
+    esc_html_e( 'Pinterest cannot be connected on this site yet.', 'publisherkits-socialpromoter' );
+    ?></strong>
+						<?php 
+    esc_html_e( 'Permalinks are set to Plain, which makes the URL above carry a question mark &mdash; exactly what Pinterest refuses. Set Settings &rsaquo; Permalinks to anything other than Plain, then reload this page to get a URL that works.', 'publisherkits-socialpromoter' );
+    ?>
+					</p>
+				<?php 
+}
+?>
 			</div>
 
 			<h2 style="font-family:'Roboto Slab',Georgia,serif;font-size:16px;font-weight:600;color:#1a2d4a;margin:0 0 12px;">
@@ -518,6 +552,178 @@ foreach ( $connectors as $slug => $connector ) {
 									</span>
 								</div>
 							<?php 
+        }
+        ?>
+
+							<?php 
+        /*
+         * Pinterest board routing.
+         *
+         * Pinterest treats the same link pinned to many boards as spam,
+         * so each post is pinned ONCE. Which board it lands on is the
+         * only editorial decision, and on a real account the boards
+         * already mirror the site's categories (HRreview had 19 of them
+         * before this plugin existed), so a single "default board"
+         * selector would throw that structure away.
+         *
+         * Priority is the order the rows appear in, which is most-used
+         * category first. The resolver walks the stored map in order and
+         * takes the first category the post actually has - posts are
+         * routinely in several at once, so "whichever term_id is lowest"
+         * would be a rule nobody could predict.
+         */
+        if ( 'pinterest' === $slug && !empty( $accounts ) ) {
+            foreach ( $accounts as $storage_id => $account ) {
+                $boards = ( isset( $account['boards'] ) && is_array( $account['boards'] ) ? $account['boards'] : array() );
+                if ( empty( $boards ) ) {
+                    continue;
+                }
+                $board_map = ( isset( $account['board_map'] ) && is_array( $account['board_map'] ) ? $account['board_map'] : array() );
+                $default_b = ( isset( $account['default_board_id'] ) ? (string) $account['default_board_id'] : '' );
+                $cats = get_terms( array(
+                    'taxonomy'   => 'category',
+                    'hide_empty' => true,
+                    'orderby'    => 'count',
+                    'order'      => 'DESC',
+                    'number'     => 40,
+                ) );
+                if ( is_wp_error( $cats ) ) {
+                    $cats = array();
+                }
+                ?>
+									<div style="margin-top:22px;padding-top:18px;border-top:1px solid #e2e6ea;">
+										<h4 style="margin:0 0 4px;font-size:14px;">
+											<?php 
+                esc_html_e( 'Which board does each category pin to?', 'publisherkits-socialpromoter' );
+                ?>
+										</h4>
+										<p style="margin:0 0 14px;font-size:12px;color:#6b7a8d;max-width:60em;">
+											<?php 
+                esc_html_e( 'Each post is pinned once, to one board. A post in several categories uses the FIRST match in this list, so the most-used categories are listed first. Anything left on "Use the default board" falls through to the default below.', 'publisherkits-socialpromoter' );
+                ?>
+										</p>
+
+										<form method="post" action="<?php 
+                echo esc_url( admin_url( 'admin-post.php' ) );
+                ?>">
+											<?php 
+                wp_nonce_field( 'pkits_sp_save_pinterest_boards' );
+                ?>
+											<input type="hidden" name="action" value="pkits_sp_save_pinterest_boards" />
+											<input type="hidden" name="pkits_sp_storage_id" value="<?php 
+                echo esc_attr( $storage_id );
+                ?>" />
+
+											<p style="margin:0 0 14px;">
+												<label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">
+													<?php 
+                esc_html_e( 'Default board', 'publisherkits-socialpromoter' );
+                ?>
+												</label>
+												<select name="pkits_sp_default_board">
+													<?php 
+                foreach ( $boards as $b ) {
+                    ?>
+														<option value="<?php 
+                    echo esc_attr( $b['id'] );
+                    ?>" <?php 
+                    selected( $default_b, (string) $b['id'] );
+                    ?>>
+															<?php 
+                    echo esc_html( $b['name'] );
+                    ?>
+														</option>
+													<?php 
+                }
+                ?>
+												</select>
+												<span style="font-size:12px;color:#6b7a8d;margin-left:8px;">
+													<?php 
+                esc_html_e( 'Used when no category below matches, and for links that are not posts on this site.', 'publisherkits-socialpromoter' );
+                ?>
+												</span>
+											</p>
+
+											<?php 
+                if ( empty( $cats ) ) {
+                    ?>
+												<p style="font-size:12px;color:#6b7a8d;">
+													<?php 
+                    esc_html_e( 'No categories with posts yet, so everything uses the default board.', 'publisherkits-socialpromoter' );
+                    ?>
+												</p>
+											<?php 
+                } else {
+                    ?>
+												<table class="widefat striped" style="max-width:780px;">
+													<thead>
+														<tr>
+															<th style="width:45%;"><?php 
+                    esc_html_e( 'Category', 'publisherkits-socialpromoter' );
+                    ?></th>
+															<th><?php 
+                    esc_html_e( 'Board', 'publisherkits-socialpromoter' );
+                    ?></th>
+														</tr>
+													</thead>
+													<tbody>
+														<?php 
+                    foreach ( $cats as $cat ) {
+                        ?>
+															<tr>
+																<td>
+																	<?php 
+                        echo esc_html( $cat->name );
+                        ?>
+																	<span style="color:#8a9ab0;font-size:11px;">(<?php 
+                        echo esc_html( number_format_i18n( $cat->count ) );
+                        ?>)</span>
+																</td>
+																<td>
+																	<select name="pkits_sp_board_map[<?php 
+                        echo esc_attr( $cat->term_id );
+                        ?>]">
+																		<option value=""><?php 
+                        esc_html_e( '— Use the default board —', 'publisherkits-socialpromoter' );
+                        ?></option>
+																		<?php 
+                        foreach ( $boards as $b ) {
+                            ?>
+																			<option value="<?php 
+                            echo esc_attr( $b['id'] );
+                            ?>" <?php 
+                            selected( ( isset( $board_map[$cat->term_id] ) ? (string) $board_map[$cat->term_id] : '' ), (string) $b['id'] );
+                            ?>>
+																				<?php 
+                            echo esc_html( $b['name'] );
+                            ?>
+																			</option>
+																		<?php 
+                        }
+                        ?>
+																	</select>
+																</td>
+															</tr>
+														<?php 
+                    }
+                    ?>
+													</tbody>
+												</table>
+											<?php 
+                }
+                ?>
+
+											<p style="margin-top:12px;">
+												<button type="submit" class="pkits-sp-btn-primary" style="font-size:13px;">
+													<?php 
+                esc_html_e( 'Save board routing', 'publisherkits-socialpromoter' );
+                ?>
+												</button>
+											</p>
+										</form>
+									</div>
+									<?php 
+            }
         }
         ?>
 						<?php 

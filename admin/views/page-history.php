@@ -163,6 +163,24 @@ if ( empty( $items ) ) {
             }
             ?>
 									<?php 
+            // This post is live on the network but its article
+            // has stopped being public, so the link is dead.
+            // Computed live, so it clears itself when the
+            // article publishes. See PKITS_SP_Publication_Watch.
+            $pkits_sp_row_warning = ( class_exists( 'PKITS_SP_Publication_Watch' ) ? PKITS_SP_Publication_Watch::row_warning( $item ) : '' );
+            if ( '' !== $pkits_sp_row_warning ) {
+                ?>
+										<span class="pkits-sp-send-channel-err" title="<?php 
+                echo esc_attr( $pkits_sp_row_warning );
+                ?>">
+											<span aria-hidden="true">&#9888;</span> <?php 
+                esc_html_e( 'Article not public - link is dead', 'publisherkits-socialpromoter' );
+                ?>
+										</span>
+										<?php 
+            }
+            ?>
+									<?php 
             ?>
 									<div class="pkits-sp-send-channel-actions">
 										<button type="button" class="pkits-sp-delete-history-row button button-small" data-queue-id="<?php 

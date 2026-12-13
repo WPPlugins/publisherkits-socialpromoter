@@ -201,8 +201,16 @@ if ( ! class_exists( 'PKCORE_Consumers' ) ) {
 					'file'     => 'publisherkits-newsdesk/publisherkits-newsdesk.php',
 					'url'      => 'https://publisherkits.com/newsdesk',
 					'blurb'    => __( 'Judges incoming stories against the topics and readers you describe.', 'publisherkits-socialpromoter' ),
-					'consumes' => array( 'description', 'audience_readers' ),
-					'planned'  => array( 'topics_declared', 'exclusions', 'editorial_rules', 'sector', 'audience_other', 'primary_goal', 'highest_value_audience' ),				),
+					// 0.9.27: what NewsDesk 1.3.0-dev.2 actually reads (PKND_Profile:
+					// core_audience(), get_core(), declared_topics()). topics_declared
+					// drives its scoring topics; see 06-Docs-and-Specs/
+					// pkcore-proposal-newsdesk-consumers-registry-2026-11-14.md.
+					// 0.9.28: + keywords - NewsDesk 1.3.0-dev.4 offers the site's target
+					// search phrases to the AI when it writes a draft's focus keyphrase
+					// and meta description (PKND_SEO::site_keywords(), Yoast / Rank Math).
+					'consumes' => array( 'description', 'sector', 'audience_readers', 'highest_value_audience', 'exclusions', 'topics_declared', 'keywords' ),
+					'planned'  => array( 'editorial_rules', 'audience_other', 'primary_goal' ),
+				),
 				'biobuilder'              => array(
 					'label'    => __( 'BioBuilder', 'publisherkits-socialpromoter' ),
 					'file'     => 'publisherkits-biobuilder/publisherkits-biobuilder.php',

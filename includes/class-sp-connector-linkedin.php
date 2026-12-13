@@ -582,6 +582,57 @@ class PKITS_SP_Connector_LinkedIn implements PKITS_SP_Connector_Interface {
     }
 
     /**
+     * Fetch engagement stats for an organisation (company-page) post.
+     *
+     * socialActions returns 403 for organisation posts. The Community
+     * Management analytics endpoint returns the same engagement counts PLUS
+     * impressions and clicks, which socialActions never provided - so company
+     * pages get richer stats here than personal profiles do.
+     *
+     * The share list must use Rest.li's List() syntax; `shares[0]=` is
+     * rejected with a 400.
+     *
+     * @param string $platform_post_id LinkedIn share/post URN.
+     * @param array  $account          Connected account data (live token).
+     * @return array|WP_Error
+     */
+    private function get_org_post_stats( $platform_post_id, array $account ) {
+        $url = self::REST_BASE . 'organizationalEntityShareStatistics' . '?q=organizationalEntity' . '&organizationalEntity=' . rawurlencode( $account['urn'] ) . '&shares=List(' . rawurlencode( $platform_post_id ) . ')';
+        $response = wp_remote_get( $url, array(
+            'headers' => $this->get_rest_headers( $account['access_token'], false ),
+            'timeout' => 15,
+        ) );
+        if ( is_wp_error( $response ) ) {
+            return $response;
+        }
+        $code = (int) wp_remote_retrieve_response_code( $response );
+        if ( $code < 200 || $code >= 300 ) {
+            return new WP_Error('li_org_stats_failed', 'LinkedIn organisation stats failed (' . $code . '): ' . esc_html( $this->get_error_message( $response ) ));
+        }
+        $body = json_decode( wp_remote_retrieve_body( $response ), true );
+        $body = ( is_array( $body ) ? $body : array() );
+        $element = ( isset( $body['elements'][0] ) && is_array( $body['elements'][0] ) ? $body['elements'][0] : array() );
+        $totals = ( isset( $element['totalShareStatistics'] ) && is_array( $element['totalShareStatistics'] ) ? $element['totalShareStatistics'] : array() );
+        if ( empty( $totals ) ) {
+            // A 200 with no element means LinkedIn has not yet compiled stats
+            // for this share. Do not store a row of nulls over good data.
+            return new WP_Error('li_org_stats_empty', 'LinkedIn has no statistics for this post yet.');
+        }
+        $num = static function ( $key ) use($totals) {
+            return ( isset( $totals[$key] ) ? (int) $totals[$key] : null );
+        };
+        return array(
+            'impressions' => $num( 'impressionCount' ),
+            'reach'       => $num( 'uniqueImpressionsCount' ),
+            'likes'       => $num( 'likeCount' ),
+            'shares'      => $num( 'shareCount' ),
+            'comments'    => $num( 'commentCount' ),
+            'clicks'      => $num( 'clickCount' ),
+            'raw_data'    => wp_json_encode( $body ),
+        );
+    }
+
+    /**
      * Build common headers for LinkedIn REST calls.
      *
      * @param string $access_token         OAuth access token.

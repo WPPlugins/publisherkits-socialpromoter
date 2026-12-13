@@ -212,8 +212,7 @@ class PKITS_SP_Queue {
             'status'       => 'pending',
             'created_at'   => current_time( 'mysql', 1 ),
         );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-        $result = $wpdb->insert( $wpdb->prefix . 'pkits_sp_queue', $insert, array(
+        $formats = array(
             '%d',
             '%d',
             '%s',
@@ -223,7 +222,18 @@ class PKITS_SP_Queue {
             '%s',
             '%s',
             '%s'
-        ) );
+        );
+        // Say up front that this will wait for its article, rather than leaving
+        // the row silent until its slot passes and the send is held. Only set
+        // when there is something to say, so an ordinary row keeps a NULL
+        // error_message rather than an empty string. See hold_notice().
+        $notice = self::hold_notice( $insert['post_id'], $insert['scheduled_at'] );
+        if ( '' !== $notice ) {
+            $insert['error_message'] = $notice;
+            $formats[] = '%s';
+        }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+        $result = $wpdb->insert( $wpdb->prefix . 'pkits_sp_queue', $insert, $formats );
         if ( false === $result ) {
             return new WP_Error('queue_insert_failed', 'Failed to insert queue item: ' . $wpdb->last_error);
         }
@@ -488,6 +498,52 @@ class PKITS_SP_Queue {
             'status'     => (string) $post->post_status,
             'publish_at' => $publish_at,
         );
+    }
+
+    /**
+     * Say, at scheduling time, that a send will wait for its article.
+     *
+     * WHY THIS EXISTS
+     * publication_hold() stops a send going out while its article is not
+     * public, and hold_for_publication() writes the reason onto the row - but
+     * only when the slot arrives and the send is attempted. Until then the row
+     * looks like any other pending row, so an editor who schedules a post for
+     * 09:00 against an article embargoed to 14:00 is told nothing, and at 09:01
+     * reads the queue as broken rather than as working exactly as asked.
+     *
+     * This returns the same fact in the future tense, for use the moment the
+     * row is created: on the row itself, and in the confirmation the editor
+     * sees. Empty string when there is nothing to say - no article, or an
+     * article already public - so callers can append it unconditionally.
+     *
+     * @param int    $post_id      Post the send links to; 0 for none.
+     * @param string $scheduled_at Slot, MySQL datetime UTC. Optional; when
+     *                             given, a slot already after publication is
+     *                             not remarked on, since nothing will wait.
+     * @param string $context      'schedule' (default): the send will wait, so
+     *                             the sentence is future tense. 'now': the
+     *                             caller asked to post immediately and nothing
+     *                             will wait, so it says why it cannot go.
+     * @return string Human sentence, or '' when the send will not be held.
+     */
+    public static function hold_notice( $post_id, $scheduled_at = '', $context = 'schedule' ) {
+        $hold = self::publication_hold( $post_id );
+        if ( null === $hold ) {
+            return '';
+        }
+        $now = 'now' === $context;
+        if ( 'missing' === $hold['status'] ) {
+            return ( $now ? __( 'The article this would link to no longer exists, so there is nothing to post.', 'publisherkits-socialpromoter' ) : __( 'The article this links to no longer exists, so this will be cancelled rather than sent.', 'publisherkits-socialpromoter' ) );
+        }
+        if ( 'future' === $hold['status'] && $hold['publish_at'] > 0 ) {
+            $slot = ( '' !== $scheduled_at ? (int) strtotime( $scheduled_at . ' UTC' ) : 0 );
+            if ( !$now && $slot > 0 && $slot >= $hold['publish_at'] ) {
+                return '';
+                // The slot is already after publication; nothing waits.
+            }
+            return sprintf( ( $now ? __( 'Not posted: the article is not public yet - it publishes on %s. Posting now would share a link to a page nobody can read. Schedule it instead and it will go out once the article is live.', 'publisherkits-socialpromoter' ) : __( 'The article is not public yet - it publishes on %s. This will be held and sent just after it goes live, not at the time above.', 'publisherkits-socialpromoter' ) ), wp_date( 'j M Y, H:i', $hold['publish_at'] ) );
+        }
+        return sprintf( ( $now ? __( 'Not posted: the article is not public yet (status: %s). Posting now would share a link to a page nobody can read. Publish the article first, or schedule the post and it will go out once the article is live.', 'publisherkits-socialpromoter' ) : __( 'The article is not public yet (status: %s). This will be held until the article is published, then sent.', 'publisherkits-socialpromoter' ) ), $hold['status'] );
     }
 
     /**

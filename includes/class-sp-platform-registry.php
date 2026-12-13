@@ -101,4 +101,75 @@ class PKITS_SP_Platform_Registry {
 	public static function get_slugs() {
 		return array_keys( self::$connectors );
 	}
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Derived maps.
+	 *
+	 * The interface docblock promises that adding a platform means writing
+	 * one connector and registering it, with "no other core files" to
+	 * change. That was not true: platform labels, badges and limits were
+	 * hand-maintained as literal arrays in roughly twenty places across the
+	 * admin views and core classes. Bluesky shipped in 1.59.0 and was never
+	 * added to several of them, so it posted correctly but was missing from
+	 * the automation slots, the health page, the calendar key and the
+	 * branded-image settings.
+	 *
+	 * These helpers build the same maps from the registry so a new platform
+	 * appears everywhere at once. Call them instead of writing a literal.
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Map of slug => human-readable label for every registered platform.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function get_labels() {
+		$labels = array();
+		foreach ( self::$connectors as $slug => $connector ) {
+			$labels[ $slug ] = $connector->get_label();
+		}
+		return $labels;
+	}
+
+	/**
+	 * Map of slug => short badge for every registered platform.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function get_badges() {
+		$badges = array();
+		foreach ( self::$connectors as $slug => $connector ) {
+			$badges[ $slug ] = $connector->get_badge();
+		}
+		return $badges;
+	}
+
+	/**
+	 * Map of slug => character limit for every registered platform.
+	 *
+	 * @return array<string, int>
+	 */
+	public static function get_char_limits() {
+		$limits = array();
+		foreach ( self::$connectors as $slug => $connector ) {
+			$limits[ $slug ] = (int) $connector->get_char_limit();
+		}
+		return $limits;
+	}
+
+	/**
+	 * Filter a list of slugs down to those actually registered.
+	 *
+	 * Replaces the array_intersect() calls against literal platform lists,
+	 * which silently dropped any platform added after the literal was
+	 * written.
+	 *
+	 * @param array $slugs Candidate slugs.
+	 * @return string[] Registered slugs, in registration order.
+	 */
+	public static function filter_known( array $slugs ) {
+		return array_values( array_intersect( array_keys( self::$connectors ), $slugs ) );
+	}
 }

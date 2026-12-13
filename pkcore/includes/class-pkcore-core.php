@@ -78,6 +78,17 @@ if ( ! class_exists( 'PKCORE_Core' ) ) {
 			require_once $inc . 'class-pkcore-classify.php';
 			require_once $inc . 'class-pkcore-alerts.php';
 			require_once $inc . 'class-pkcore-mirror.php';
+			// Safe fetcher and source authority (0.9.26): utility classes, loaded
+			// always and behind no module flag. Inert until a plugin calls them.
+			require_once $inc . 'class-pkcore-fetcher.php';
+			require_once $inc . 'class-pkcore-authority.php';
+			// Mail reader and secret store (0.9.29): moved from NewsDesk so every desk
+			// (NewsDesk, FeaturesDesk) shares one copy. Utility classes, loaded always
+			// and behind no module flag; inert until a plugin calls them.
+			require_once $inc . 'class-pkcore-crypto.php';
+			require_once $inc . 'class-pkcore-imap-client.php';
+			require_once $inc . 'class-pkcore-mime.php';
+			require_once $inc . 'class-pkcore-mail.php';
 
 			// The Abilities API surface. Loaded ALWAYS and NOT behind
 			// is_admin(): abilities are consumed over REST and by AI clients,

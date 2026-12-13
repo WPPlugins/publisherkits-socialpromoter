@@ -4,7 +4,7 @@
  * Plugin Name: PublisherKits SocialPromoter
  * Plugin URI:  https://publisherkits.com/socialpromoter
  * Description: Post and schedule social media promotions from WordPress Posts to X, LinkedIn, Facebook and Bluesky.
- * Version:     1.59.0
+ * Version:     1.60.1
  * Author:      Black and White Digital
  * Author URI:  https://publisherkits.com
  * Copyright:   Copyright (c) 2026 Symposium Group Ltd
@@ -28,7 +28,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 if ( !defined( 'PKITS_SP_VERSION' ) ) {
-    define( 'PKITS_SP_VERSION', '1.59.0' );
+    define( 'PKITS_SP_VERSION', '1.60.1' );
 }
 if ( !defined( 'PKITS_SP_FILE' ) ) {
     define( 'PKITS_SP_FILE', __FILE__ );
@@ -134,8 +134,14 @@ require_once PKITS_SP_DIR . 'includes/class-sp-nudge.php';
 // WP-Cron watchdog, the alert digest, and LinkedIn token renewal.
 require_once PKITS_SP_DIR . 'includes/class-sp-linkedin-tokens.php';
 require_once PKITS_SP_DIR . 'includes/class-sp-reliability.php';
+// Publication watch (1.60.0) - also free in both builds: reports live social
+// posts whose article the public cannot read, whether it was never published or
+// was unpublished afterwards. A scan on the article's CURRENT status, so rows
+// sent before this existed surface too. Reports through the reliability notice.
+require_once PKITS_SP_DIR . 'includes/class-sp-publication-watch.php';
 PKITS_SP_LinkedIn_Tokens::register();
 PKITS_SP_Reliability::register();
+PKITS_SP_Publication_Watch::register();
 register_deactivation_hook( __FILE__, array('PKITS_SP_Reliability', 'unschedule') );
 register_deactivation_hook( __FILE__, array('PKITS_SP_LinkedIn_Tokens', 'unschedule') );
 /*
@@ -266,6 +272,7 @@ function pkits_sp_uninstall_cleanup() {
         'pkits_sp_alert_state',
         'pkits_sp_linkedin_renew_last',
         'pkits_sp_connection_incidents',
+        'pkits_sp_unpublished_seen',
         'pkits_sp_event_realign'
     );
     foreach ( $pkits_sp_options as $pkits_sp_option ) {

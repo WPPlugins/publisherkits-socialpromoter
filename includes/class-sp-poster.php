@@ -120,11 +120,14 @@ class PKITS_SP_Poster {
                 $sp_tags_mode = 'off';
             }
             if ( 'off' !== $sp_tags_mode && '' !== trim( $sp_brand_raw ) ) {
+                // Keep in step with PKITS_SP_Author_Tagger::platform_caps(): this
+                // is the same rule on the free path, where the tagger is absent.
                 $sp_caps = array(
-                    'x'        => 3,
-                    'linkedin' => 5,
-                    'facebook' => 2,
-                    'bluesky'  => 3,
+                    'x'         => 3,
+                    'linkedin'  => 5,
+                    'facebook'  => 2,
+                    'bluesky'   => 3,
+                    'pinterest' => 3,
                 );
                 $sp_cap = $sp_caps[(string) $item->platform] ?? 3;
                 $sp_present = array();
@@ -173,8 +176,16 @@ class PKITS_SP_Poster {
         // attempt and must not consume one.
         $hold = PKITS_SP_Queue::publication_hold( $item->post_id );
         if ( null !== $hold ) {
+            // 'cancelled', NOT 'failed'. A failed row reads as the PLATFORM
+            // refusing the post: connection health counts failed rows against
+            // the account (see PKITS_SP_Connection_Health), and the Platforms
+            // badge follows it. An article that was not public yet is not
+            // evidence about the connection, and marking it failed made a
+            // healthy account look broken. This is the same rule
+            // hold_for_publication() already states for the cron path; this
+            // synchronous path was the one place that still said 'failed'.
             $queue->update( $item->id, array(
-                'status'        => 'failed',
+                'status'        => 'cancelled',
                 'error_message' => sprintf( 'Post is not published (status: %s); nothing was sent.', $hold['status'] ),
                 'sent_at'       => current_time( 'mysql', 1 ),
             ) );

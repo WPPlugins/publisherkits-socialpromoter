@@ -36,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * bundling plugins with version_compare(); the highest wins. A variable, not
  * a constant: constants collide across bundles, variables do not.
  */
-$pkcore_this_version = '0.9.25';
+$pkcore_this_version = '0.9.29';
 
 // The loader is a tiny, FROZEN registry shared by all bundles. The first
 // bundle to load defines it; later bundles reuse it (class_exists guard
